@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!--HEAD-->
+<title>Stundenliste</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: eine Spalte wie der Papierzettel – Kopf, Monatstabelle mit grün getönten Eintragsfeldern, Summe unten. */
+:root {
+  --bg: #f3f5f1; --surface: #ffffff; --ink: #1b241f; --muted: #5a6a61; --line: #d3dbd4;
+  --field: #dfead9; --field-strong: #cfdfc7; --accent: #1f6b45; --on-accent: #ffffff;
+  --holiday: #fde7bd; --holiday-ink: #7a4a00; --sunday: #eef1ec;
+  --ks: #f9dcd8; --ks-ink: #8f2317; --urlaub: #d9e6fa; --urlaub-ink: #1d4a8f; --danger: #b3261e;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111613; --surface: #19201c; --ink: #e6ede8; --muted: #9aa99f; --line: #2d3932;
+  --field: #20301f; --field-strong: #2a3f29; --accent: #6fcf97; --on-accent: #0c1a12;
+  --holiday: #47340f; --holiday-ink: #f6d28a; --sunday: #161c18;
+  --ks: #4a1f1a; --ks-ink: #ffb4a9; --urlaub: #1c2f4d; --urlaub-ink: #a9c7ff; --danger: #ff8a80;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111613; --surface: #19201c; --ink: #e6ede8; --muted: #9aa99f; --line: #2d3932;
+  --field: #20301f; --field-strong: #2a3f29; --accent: #6fcf97; --on-accent: #0c1a12;
+  --holiday: #47340f; --holiday-ink: #f6d28a; --sunday: #161c18;
+  --ks: #4a1f1a; --ks-ink: #ffb4a9; --urlaub: #1c2f4d; --urlaub-ink: #a9c7ff; --danger: #ff8a80;
+  color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); }
+#app { max-width: 760px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 18px; }
+h1, h2 { font-family: var(--display); margin: 0; text-wrap: balance; line-height: 1.15; }
+h1 { font-size: 1.75rem; font-weight: 700; }
+h2 { font-size: 1.2rem; font-weight: 700; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: .875rem; }
+
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn { min-height: 48px; padding: 0 18px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); font-weight: 600; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.danger { color: var(--danger); }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--accent); }
+.btn.sm { min-height: 40px; padding: 0 12px; font-size: .875rem; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.row.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+
+.notice { background: var(--holiday); color: var(--holiday-ink); border-radius: 10px; padding: 12px 14px;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.notice .btn { background: transparent; border-color: currentColor; color: inherit; }
+
+/* Start: Namenskacheln */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.tile { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 12px 16px; text-align: left;
+  background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; font-size: 1.1rem; font-weight: 600; }
+.tile .ini { flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--field); color: var(--accent);
+  display: grid; place-items: center; font-family: var(--display); font-weight: 700; }
+.tile span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.empty { border: 1.5px dashed var(--line); border-radius: 12px; padding: 28px 18px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+
+/* Monatsnavigation */
+.month { display: flex; align-items: center; gap: 6px; }
+.month b { font-family: var(--display); font-size: 1.1rem; min-width: 9.5em; text-align: center; }
+.month .btn { min-width: 48px; padding: 0; font-size: 1.3rem; }
+
+/* Tabellen */
+.tablewrap { overflow-x: auto; background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; text-align: left; padding: 10px 10px; border-bottom: 1.5px solid var(--line); }
+td { padding: 0 10px; height: 46px; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+.num { text-align: right; white-space: nowrap; }
+th.num { text-align: right; }
+.sheet tbody tr { cursor: pointer; }
+.sheet td.f { background: var(--field); }
+.sheet tr:hover td.f, .sheet tr:focus-visible td.f { background: var(--field-strong); }
+.sheet td.day { white-space: nowrap; font-weight: 500; }
+.sheet td.day .wd { display: inline-block; width: 1.9em; color: var(--muted); }
+.sheet tr.sun td.day { background: var(--sunday); }
+.sheet tr.hol td.day { background: var(--holiday); color: var(--holiday-ink); }
+.sheet tr.hol td.day .wd { color: inherit; }
+.sheet .holname { display: block; font-size: .72rem; font-weight: 600; line-height: 1.1; white-space: normal; }
+.sheet tr.today td.day { box-shadow: inset 4px 0 0 var(--accent); }
+.sheet td.sum { font-weight: 600; }
+.chip { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .85rem; font-weight: 600; background: var(--sunday); color: var(--muted); }
+.chip.ks { background: var(--ks); color: var(--ks-ink); }
+.chip.u { background: var(--urlaub); color: var(--urlaub-ink); }
+.chip.open { background: var(--holiday); color: var(--holiday-ink); }
+tfoot td { border-top: 1.5px solid var(--line); border-bottom: 0; font-weight: 700; height: 54px; }
+tfoot .big { font-family: var(--display); font-size: 1.25rem; }
+.chef tbody tr { cursor: pointer; }
+.chef tbody tr:hover td { background: var(--field); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: .85rem; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; border: 1px solid var(--line); }
+
+.panel { background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.emplist { display: flex; flex-direction: column; }
+.emplist > div { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.emplist > div:last-child { border-bottom: 0; }
+input[type=text], input[type=time], input[type=number] { min-height: 48px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); width: 100%; }
+
+/* Dialoge */
+dialog { border: 0; border-radius: 16px; padding: 22px; width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--ink); }
+dialog::backdrop { background: rgba(10, 16, 12, .55); }
+dialog form, dialog .stack { display: flex; flex-direction: column; gap: 16px; }
+.seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; }
+.seg span { display: grid; place-items: center; min-height: 48px; border-radius: 10px; border: 1.5px solid var(--line); font-weight: 600; cursor: pointer; }
+.seg input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lbl { display: flex; flex-direction: column; gap: 6px; font-size: .875rem; font-weight: 600; color: var(--muted); }
+.lbl input { font-size: 1.15rem; font-weight: 500; color: var(--ink); }
+.daysum { background: var(--field); border-radius: 10px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.daysum b { font-family: var(--display); font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.err { color: var(--danger); font-weight: 600; font-size: .9rem; min-height: 1.3em; }
+.dots { display: flex; gap: 14px; justify-content: center; }
+.dots i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); }
+.dots i.on { background: var(--accent); border-color: var(--accent); }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pad .btn { min-height: 60px; font-size: 1.35rem; font-family: var(--display); }
+textarea { width: 100%; min-height: 180px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+  padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: .9rem; max-width: calc(100vw - 32px); z-index: 50; }
+.printonly { display: none; }
+
+@media (max-width: 480px) {
+  th, td { padding-left: 7px; padding-right: 7px; }
+  .sheet td.day .wd { width: 1.7em; }
+  body { font-size: 15px; }
+}
+@media print {
+  :root { --bg: #fff; --surface: #fff; --ink: #000; --muted: #333; --line: #888; --field: #e6efe1; --holiday: #f6e2b5; --holiday-ink: #000; --sunday: #f1f1f1; }
+  .noprint, #toast, dialog { display: none !important; }
+  .printonly { display: block; }
+  td { height: 26px; } th { padding: 4px 10px; }
+  #app { max-width: none; padding: 0; gap: 10px; }
+  .sign { display: flex; justify-content: space-between; margin-top: 36px; }
+  .sign span { border-top: 1px solid #000; padding-top: 4px; width: 40%; font-size: 12px; }
+}
+</style>
+<!--/HEAD-->
+</head>
+<body>
+<!--BODY-->
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<div id="toast" hidden></div>
+
+<script>
+(function () {
+'use strict';
+var KEY = 'stundenliste.v1';
+var PREVIEW = !!window.STUNDENLISTE_PREVIEW; // in der Vorschau sind Download und Druck gesperrt
+var WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+var MON = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+var TYPES = { w: 'Arbeit', f: 'Frei', ks: 'Krankenstand', u: 'Urlaub' };
+
+/* ---------- Rechnen ---------- */
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function ymd(y, m, d) { return y + '-' + pad2(m + 1) + '-' + pad2(d); }
+function toMin(t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
+// Arbeitsminuten eines Eintrags; "bis" vor "von" bedeutet Ende am Folgetag (z. B. 15:30–01:00).
+function calc(e) {
+  if (!e || e.t !== 'w' || !e.von || !e.bis) return 0;
+  var d = (toMin(e.bis) - toMin(e.von) + 1440) % 1440;
+  return Math.max(0, d - (e.p || 0));
+}
+function fmtH(min) { return (min / 60).toLocaleString('de-AT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function daysIn(y, m) { return new Date(y, m + 1, 0).getDate(); }
+// Gesetzliche Feiertage in Österreich
+var holCache = {};
+function holidays(y) {
+  if (holCache[y]) return holCache[y];
+  var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451),
+    em = Math.floor((h + l - 7 * mm + 114) / 31) - 1, ed = ((h + l - 7 * mm + 114) % 31) + 1;
+  var H = {};
+  function fix(m, d2, n) { H[ymd(y, m, d2)] = n; }
+  function rel(off, n) { var dt = new Date(y, em, ed + off); H[ymd(y, dt.getMonth(), dt.getDate())] = n; }
+  fix(0, 1, 'Neujahr'); fix(0, 6, 'Hl. Drei Könige'); rel(1, 'Ostermontag'); fix(4, 1, 'Staatsfeiertag');
+  rel(39, 'Christi Himmelfahrt'); rel(50, 'Pfingstmontag'); rel(60, 'Fronleichnam'); fix(7, 15, 'Mariä Himmelfahrt');
+  fix(9, 26, 'Nationalfeiertag'); fix(10, 1, 'Allerheiligen'); fix(11, 8, 'Mariä Empfängnis');
+  fix(11, 25, 'Christtag'); fix(11, 26, 'Stefanitag');
+  return (holCache[y] = H);
+}
+function monthSum(empId, y, m) {
+  var r = { min: 0, days: 0, ks: 0, u: 0, open: 0 }, E = S.entries[empId] || {};
+  for (var d = 1; d <= daysIn(y, m); d++) {
+    var e = E[ymd(y, m, d)]; if (!e) continue;
+    if (e.t === 'w') { if (e.bis) { r.min += calc(e); r.days++; } else r.open++; }
+    else if (e.t === 'ks') r.ks++; else if (e.t === 'u') r.u++;
+  }
+  return r;
+}
+
+/* ---------- Speicher ---------- */
+var storageOk = true;
+function demoData() {
+  var now = new Date(), y = now.getFullYear(), m = now.getMonth(), last = now.getDate() - 1;
+  var s = { v: 1, demo: true, chefPin: null, employees: [{ id: 'demo1', name: 'Anna Beispiel', pin: null }, { id: 'demo2', name: 'Markus Muster', pin: null }], entries: { demo1: {}, demo2: {} } };
+  var shifts = [['15:30', '01:00', 30], ['15:30', '00:00', 30], ['10:30', '15:30', 0], ['16:00', '23:00', 30]];
+  for (var d = 1; d <= last; d++) {
+    var wd = new Date(y, m, d).getDay(), k = ymd(y, m, d);
+    if (wd >= 4 || wd === 0) { var sh = shifts[d % 4]; s.entries.demo1[k] = { t: 'w', von: sh[0], bis: sh[1], p: sh[2] }; }
+    else if (d === 9 || d === 10) s.entries.demo1[k] = { t: 'ks' };
+    else s.entries.demo1[k] = { t: 'f' };
+    if (wd === 5 || wd === 6) s.entries.demo2[k] = { t: 'w', von: '15:30', bis: wd === 5 ? '22:00' : '20:30', p: 0 };
+  }
+  return s;
+}
+function load() {
+  try { var raw = localStorage.getItem(KEY); if (raw) { var s = JSON.parse(raw); if (s && s.employees && s.entries) return s; } }
+  catch (err) { storageOk = false; }
+  return demoData();
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (err) { storageOk = false; }
+}
+var S = load();
+var now0 = new Date();
+var ui = { view: 'home', emp: null, y: now0.getFullYear(), m: now0.getMonth(), chef: false };
+
+/* ---------- Hilfen ---------- */
+var app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function emp(id) { for (var i = 0; i < S.employees.length; i++) if (S.employees[i].id === id) return S.employees[i]; return null; }
+var toastT;
+function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { toastEl.hidden = true; }, 2400); }
+function go(view, extra) { ui.view = view; if (extra) for (var k in extra) ui[k] = extra[k]; render(); window.scrollTo(0, 0); }
+function thisMonth() { var n = new Date(); ui.y = n.getFullYear(); ui.m = n.getMonth(); }
+function shiftMonth(d) { var dt = new Date(ui.y, ui.m + d, 1); ui.y = dt.getFullYear(); ui.m = dt.getMonth(); render(); }
+function monthNav() {
+  return '<div class="month noprint"><button class="btn" data-act="prev" aria-label="Voriger Monat">‹</button><b>' + MON[ui.m] + ' ' + ui.y +
+    '</b><button class="btn" data-act="next" aria-label="Nächster Monat">›</button></div>';
+}
+
+/* ---------- Dialoge ---------- */
+function openDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function closeDlg() { if (dlg.open) dlg.close(); dlg.innerHTML = ''; dlg.onclick = null; dlg.onkeydown = null; }
+dlg.addEventListener('cancel', function () { setTimeout(closeDlg, 0); });
+
+function confirmDlg(text, okLabel, cb) {
+  openDlg('<div class="stack"><h2>' + esc(text) + '</h2><div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn danger grow" data-d="yes">' + esc(okLabel) + '</button></div></div>');
+  dlg.onclick = function (ev) { var d = ev.target.getAttribute('data-d'); if (!d) return; closeDlg(); if (d === 'yes') cb(); };
+}
+function textDlg(title, value, cb) {
+  openDlg('<form><h2>' + esc(title) + '</h2><input type="text" id="dlg-text" maxlength="40" autocomplete="off" value="' + esc(value) + '"><p class="err" id="dlg-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var inp = document.getElementById('dlg-text'); inp.focus(); inp.select();
+  dlg.querySelector('form').onsubmit = function (ev) {
+    ev.preventDefault(); var v = inp.value.trim();
+    if (!v) { document.getElementById('dlg-err').textContent = 'Bitte einen Namen eingeben.'; return; }
+    closeDlg(); cb(v);
+  };
+  dlg.onclick = function (ev) { if (ev.target.getAttribute('data-d') === 'no') closeDlg(); };
+}
+// PIN-Feld: check(pin) liefert true (fertig) oder einen Fehlertext.
+function pinDlg(title, hint, check) {
+  var pin = '';
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', '0', '<'];
+  openDlg('<div class="stack"><h2>' + esc(title) + '</h2><p class="muted small">' + esc(hint) + '</p><div class="dots" id="pin-dots"><i></i><i></i><i></i><i></i></div><p class="err" id="pin-err" style="text-align:center"></p><div class="pad">' +
+    keys.map(function (k) { return '<button class="btn" data-k="' + k + '"' + (k === 'x' ? ' aria-label="Abbrechen"' : k === '<' ? ' aria-label="Löschen"' : '') + '>' + (k === 'x' ? '✕' : k === '<' ? '⌫' : k) + '</button>'; }).join('') + '</div></div>');
+  function paint() { var d = dlg.querySelectorAll('#pin-dots i'); for (var i = 0; i < 4; i++) d[i].className = i < pin.length ? 'on' : ''; }
+  function press(k) {
+    if (k === 'x') return closeDlg();
+    if (k === '<') pin = pin.slice(0, -1); else if (pin.length < 4) pin += k;
+    paint();
+    if (pin.length === 4) { var r = check(pin); if (r === true) return; pin = ''; paint(); var er = document.getElementById('pin-err'); if (er) er.textContent = r; }
+  }
+  dlg.onclick = function (ev) { var b = ev.target.closest('[data-k]'); if (b) press(b.getAttribute('data-k')); };
+  dlg.onkeydown = function (ev) { if (/^[0-9]$/.test(ev.key)) press(ev.key); else if (ev.key === 'Backspace') press('<'); };
+}
+function setPinDlg(title, cb) {
+  var first = null;
+  pinDlg(title, 'Neue PIN mit 4 Ziffern eingeben, danach zur Kontrolle wiederholen.', function (p) {
+    if (first === null) { first = p; return 'PIN wiederholen'; }
+    if (p !== first) { first = null; return 'Die PINs waren verschieden. Bitte neu eingeben.'; }
+    closeDlg(); dlg.onkeydown = null; cb(p); return true;
+  });
+}
+function askPin(title, expected, cb) {
+  pinDlg(title, 'PIN eingeben', function (p) { if (p === expected) { closeDlg(); dlg.onkeydown = null; cb(); return true; } return 'Falsche PIN'; });
+}
+
+/* ---------- Ansichten ---------- */
+function render() {
+  var h = '';
+  if (!storageOk) h += '<div class="notice noprint"><span>Dieses Gerät erlaubt kein Speichern (privates Fenster?). Einträge gehen beim Schließen verloren.</span></div>';
+  if (ui.view === 'home') h += viewHome();
+  else if (ui.view === 'sheet') h += viewSheet();
+  else h += viewChef();
+  app.innerHTML = h;
+}
+
+function viewHome() {
+  var h = '<header class="row between"><div><h1>Stundenliste</h1><p class="muted">Wer bist du? Namen antippen und Zeiten eintragen.</p></div>' +
+    '<button class="btn" data-act="chef">Chef-Bereich</button></header>';
+  if (S.demo) h += '<div class="notice"><span><b>Beispieldaten.</b> Diese zwei Personen sind nur zum Ausprobieren da.</span><button class="btn sm" data-act="cleardemo">Beispieldaten löschen und starten</button></div>';
+  if (!S.employees.length) {
+    h += '<div class="empty"><h2>Noch keine Mitarbeiter angelegt</h2><p class="muted">Im Chef-Bereich die Namen eintragen. Danach erscheint hier für jeden eine Kachel.</p><button class="btn primary" data-act="chef">Zum Chef-Bereich</button></div>';
+  } else {
+    h += '<div class="tiles">' + S.employees.map(function (e) {
+      var ini = e.name.split(/\s+/).map(function (p) { return p.charAt(0); }).slice(0, 2).join('').toUpperCase();
+      return '<button class="tile" data-emp="' + esc(e.id) + '"><span class="ini">' + esc(ini) + '</span><span>' + esc(e.name) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  return h;
+}
+
+function viewSheet() {
+  var e = emp(ui.emp); if (!e) { ui.view = 'home'; return viewHome(); }
+  var E = S.entries[e.id] || {}, H = holidays(ui.y), n = new Date(), today = ymd(n.getFullYear(), n.getMonth(), n.getDate());
+  var h = '<header class="row between"><div class="row"><button class="btn noprint" data-act="back">‹ ' + (ui.chef ? 'Übersicht' : 'Fertig') + '</button><h1>' + esc(e.name) + '</h1></div>' + monthNav() +
+    '<p class="printonly"><b>' + MON[ui.m] + ' ' + ui.y + '</b></p></header>';
+  h += '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Stunden</th></tr></thead><tbody>';
+  for (var d = 1; d <= daysIn(ui.y, ui.m); d++) {
+    var k = ymd(ui.y, ui.m, d), wd = new Date(ui.y, ui.m, d).getDay(), x = E[k], cls = [];
+    if (H[k]) cls.push('hol'); else if (wd === 0) cls.push('sun');
+    if (k === today) cls.push('today');
+    h += '<tr class="' + cls.join(' ') + '" data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. bearbeiten">' +
+      '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (H[k] ? '<span class="holname">' + H[k] + '</span>' : '') + '</td>';
+    if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
+    else if (x.t === 'w') h += '<td class="f">' + x.von + '</td><td class="f">' + (x.bis || '<span class="chip open">offen</span>') + '</td><td class="f num">' + (x.p ? x.p + ' min' : '–') + '</td><td class="num sum">' + (x.bis ? fmtH(calc(x)) : '') + '</td>';
+    else h += '<td class="f" colspan="3"><span class="chip ' + x.t + '">' + TYPES[x.t] + '</span></td><td class="num sum"></td>';
+    h += '</tr>';
+  }
+  var s = monthSum(e.id, ui.y, ui.m);
+  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + s.days + ' Arbeitstage' + (s.ks ? ' · ' + s.ks + ' KS' : '') + (s.u ? ' · ' + s.u + ' Urlaub' : '') + '</span></td><td class="num big">' + fmtH(s.min) + ' h</td></tr></tfoot></table></div>';
+  h += '<div class="legend noprint"><span><i style="background:var(--holiday)"></i>Feiertag</span><span><i style="background:var(--sunday)"></i>Sonntag</span><span><i style="background:var(--accent)"></i>heute</span></div>';
+  if (ui.chef && !PREVIEW) h += '<div class="row noprint"><button class="btn" data-act="print">Diese Liste drucken</button></div>';
+  h += '<div class="printonly sign"><span>Name: ' + esc(e.name) + '</span><span>Unterschrift</span></div>';
+  return h;
+}
+
+function viewChef() {
+  var h = '<header class="row between"><div class="row"><button class="btn noprint" data-act="home">‹ Start</button><h1>Chef-Bereich</h1></div>' + monthNav() + '<p class="printonly"><b>' + MON[ui.m] + ' ' + ui.y + '</b></p></header>';
+  var tot = 0;
+  h += '<div class="tablewrap"><table class="chef"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">Stunden</th></tr></thead><tbody>';
+  if (!S.employees.length) h += '<tr><td colspan="5" class="muted">Noch keine Mitarbeiter. Unten anlegen.</td></tr>';
+  S.employees.forEach(function (e) {
+    var s = monthSum(e.id, ui.y, ui.m); tot += s.min;
+    h += '<tr data-open="' + esc(e.id) + '" tabindex="0" role="button"><td><b>' + esc(e.name) + '</b>' + (s.open ? ' <span class="chip open">' + s.open + ' offen</span>' : '') + '</td><td class="num">' + s.days + '</td><td class="num">' + (s.ks || '–') + '</td><td class="num">' + (s.u || '–') + '</td><td class="num"><b>' + fmtH(s.min) + '</b></td></tr>';
+  });
+  h += '</tbody><tfoot><tr><td colspan="4">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td></tr></tfoot></table></div>';
+  h += '<p class="muted small noprint">Zeile antippen, um die Tagesliste zu sehen oder zu korrigieren. „Offen“ heißt: Beginn eingetragen, Ende fehlt noch.</p>';
+  h += '<div class="row noprint">' + (PREVIEW ? '' : '<button class="btn primary" data-act="csv">Monat als Excel-Datei (CSV)</button><button class="btn" data-act="print">Übersicht drucken</button>') + '<button class="btn" data-act="copy">Monat kopieren (für Excel)</button></div>';
+
+  h += '<section class="panel noprint"><h2>Mitarbeiter</h2><div class="emplist">' + S.employees.map(function (e) {
+    return '<div><b class="grow">' + esc(e.name) + '</b><button class="btn sm" data-ren="' + esc(e.id) + '">Umbenennen</button><button class="btn sm" data-pin="' + esc(e.id) + '">' + (e.pin ? 'PIN ändern' : 'PIN vergeben') + '</button>' +
+      (e.pin ? '<button class="btn sm" data-nopin="' + esc(e.id) + '">PIN entfernen</button>' : '') + '<button class="btn sm danger" data-del="' + esc(e.id) + '">Entfernen</button></div>';
+  }).join('') + '</div><form id="addform" class="row"><div class="grow"><input type="text" id="add-name" maxlength="40" placeholder="Vorname Nachname" aria-label="Name des neuen Mitarbeiters" autocomplete="off"></div><button class="btn primary">Hinzufügen</button></form>' +
+    '<p class="muted small">Eine PIN ist freiwillig. Mit PIN kann nur die Person selbst (und der Chef) ihre Liste öffnen.</p></section>';
+
+  h += '<section class="panel noprint"><h2>Sicherheit und Sicherung</h2><p class="muted small">Alle Einträge liegen nur auf diesem Gerät. Bitte regelmäßig eine Sicherung speichern, am besten am Monatsende.</p><div class="row">' +
+    '<button class="btn" data-act="chefpin">' + (S.chefPin ? 'Chef-PIN ändern' : 'Chef-PIN festlegen') + '</button>' +
+    (PREVIEW ? '' : '<button class="btn" data-act="backup">Sicherung speichern</button><label class="btn" style="display:inline-grid;place-items:center">Sicherung einspielen<input type="file" id="restore" accept="application/json,.json" hidden></label>') +
+    '</div></section>';
+  return h;
+}
+
+/* ---------- Tageseintrag ---------- */
+function editDay(k) {
+  var e = emp(ui.emp), E = S.entries[e.id] || (S.entries[e.id] = {}), x = E[k], p = k.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]);
+  var hol = holidays(+p[0])[k], t = x ? x.t : 'w';
+  openDlg('<form id="edform"><div><h2>' + WD[dt.getDay()] + ', ' + (+p[2]) + '. ' + MON[dt.getMonth()] + '</h2>' + (hol ? '<p class="small" style="color:var(--holiday-ink);background:var(--holiday);display:inline-block;padding:2px 8px;border-radius:6px;margin-top:6px">Feiertag: ' + hol + '</p>' : '') + '</div>' +
+    '<div class="seg" role="radiogroup" aria-label="Art des Tages">' + ['w', 'f', 'ks', 'u'].map(function (c) { return '<label><input type="radio" name="t" id="ed-t-' + c + '" value="' + c + '"' + (c === t ? ' checked' : '') + '><span>' + TYPES[c] + '</span></label>'; }).join('') + '</div>' +
+    '<div id="ed-times" class="stack"><div class="two"><label class="lbl">von<input type="time" id="ed-von" value="' + (x && x.von || '') + '"></label><label class="lbl">bis<input type="time" id="ed-bis" value="' + (x && x.bis || '') + '"></label></div>' +
+    '<label class="lbl">Pause in Minuten<input type="number" id="ed-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (x && x.p || 0) + '"></label>' +
+    '<div class="row">' + [0, 30, 45, 60].map(function (v) { return '<button type="button" class="btn sm" data-p="' + v + '">' + (v ? v + ' min' : 'keine') + '</button>'; }).join('') + '</div>' +
+    '<div class="daysum"><span id="ed-note" class="small">Tagessumme</span><b id="ed-sum">–</b></div></div>' +
+    '<p class="err" id="ed-err"></p>' +
+    '<div class="row">' + (x ? '<button type="button" class="btn danger" data-d="del">Löschen</button>' : '') + '<button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var f = document.getElementById('edform'), von = document.getElementById('ed-von'), bis = document.getElementById('ed-bis'), pa = document.getElementById('ed-pause');
+  function cur() { return { t: f.elements.t.value, von: von.value, bis: bis.value, p: Math.max(0, parseInt(pa.value, 10) || 0) }; }
+  function upd() {
+    var c = cur(); document.getElementById('ed-times').hidden = c.t !== 'w';
+    var note = 'Tagessumme', sum = '–';
+    if (c.von && c.bis) { sum = fmtH(calc(c)) + ' h'; if (toMin(c.bis) <= toMin(c.von)) note = 'Tagessumme · Ende am Folgetag'; }
+    else if (c.von) note = 'Ende noch offen';
+    document.getElementById('ed-note').textContent = note; document.getElementById('ed-sum').textContent = sum;
+  }
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-p')) { pa.value = b.getAttribute('data-p'); upd(); }
+    else if (b.getAttribute('data-d') === 'no') closeDlg();
+    else if (b.getAttribute('data-d') === 'del') { delete E[k]; save(); closeDlg(); render(); toast('Eintrag gelöscht'); }
+  };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); var c = cur(), err = document.getElementById('ed-err');
+    if (c.t === 'w') {
+      if (!c.von) { err.textContent = 'Bitte die Beginnzeit („von“) eintragen.'; return; }
+      if (c.bis && c.bis === c.von) { err.textContent = '„von“ und „bis“ sind gleich.'; return; }
+      if (c.bis && c.p >= (toMin(c.bis) - toMin(c.von) + 1440) % 1440) { err.textContent = 'Die Pause ist länger als die Arbeitszeit.'; return; }
+      E[k] = { t: 'w', von: c.von, bis: c.bis, p: c.p };
+    } else E[k] = { t: c.t };
+    save(); closeDlg(); render(); toast('Gespeichert');
+  };
+}
+
+/* ---------- Export ---------- */
+function exportRows() {
+  var rows = [['Mitarbeiter', 'Datum', 'Tag', 'von', 'bis', 'Pause (min)', 'Stunden', 'Art', 'Feiertag']], H = holidays(ui.y);
+  S.employees.forEach(function (e) {
+    var E = S.entries[e.id] || {};
+    for (var d = 1; d <= daysIn(ui.y, ui.m); d++) {
+      var k = ymd(ui.y, ui.m, d), x = E[k]; if (!x) continue;
+      var wd = WD[new Date(ui.y, ui.m, d).getDay()], date = pad2(d) + '.' + pad2(ui.m + 1) + '.' + ui.y;
+      rows.push([e.name, date, wd, x.von || '', x.bis || '', x.t === 'w' ? (x.p || 0) : '', x.t === 'w' && x.bis ? fmtH(calc(x)) : '', TYPES[x.t], H[k] || '']);
+    }
+    var s = monthSum(e.id, ui.y, ui.m);
+    rows.push([e.name, 'Summe ' + MON[ui.m] + ' ' + ui.y, '', '', '', '', fmtH(s.min), s.days + ' Arbeitstage, ' + s.ks + ' KS, ' + s.u + ' Urlaub', '']);
+  });
+  return rows;
+}
+function download(name, text, mime) {
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+}
+function showText(title, text) {
+  openDlg('<div class="stack"><h2>' + esc(title) + '</h2><p class="muted small">Text markieren, kopieren und in Excel einfügen.</p><textarea id="dlg-ta" readonly></textarea><button class="btn" data-d="no">Schließen</button></div>');
+  var ta = document.getElementById('dlg-ta'); ta.value = text; ta.select();
+  dlg.onclick = function (ev) { if (ev.target.getAttribute('data-d') === 'no') closeDlg(); };
+}
+
+/* ---------- Ereignisse ---------- */
+function openEmp(id) {
+  var e = emp(id); if (!e) return;
+  function open() { thisMonth(); go('sheet', { emp: id, chef: false }); }
+  if (e.pin) askPin(e.name, e.pin, open); else open();
+}
+function openChef() {
+  function open() { thisMonth(); go('chef', { chef: true }); }
+  if (S.chefPin) askPin('Chef-Bereich', S.chefPin, open); else open();
+}
+function act(a) {
+  if (a === 'prev') shiftMonth(-1);
+  else if (a === 'next') shiftMonth(1);
+  else if (a === 'home') { ui.chef = false; go('home'); }
+  else if (a === 'back') { if (ui.chef) go('chef'); else go('home'); }
+  else if (a === 'chef') openChef();
+  else if (a === 'print') window.print();
+  else if (a === 'cleardemo') confirmDlg('Beispieldaten löschen und mit leerer Liste starten?', 'Löschen', function () { S = { v: 1, chefPin: null, employees: [], entries: {} }; save(); render(); });
+  else if (a === 'csv') {
+    var csv = exportRows().map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+    download('Stunden_' + ui.y + '-' + pad2(ui.m + 1) + '.csv', '﻿' + csv, 'text/csv;charset=utf-8'); toast('Datei wird gespeichert');
+  }
+  else if (a === 'copy') {
+    var tsv = exportRows().map(function (r) { return r.join('\t'); }).join('\n');
+    try { navigator.clipboard.writeText(tsv).then(function () { toast('Kopiert. In Excel einfügen.'); }, function () { showText('Monat kopieren', tsv); }); }
+    catch (err) { showText('Monat kopieren', tsv); }
+  }
+  else if (a === 'backup') { var n = new Date(); download('Stundenliste_Sicherung_' + ymd(n.getFullYear(), n.getMonth(), n.getDate()) + '.json', JSON.stringify(S), 'application/json'); }
+  else if (a === 'chefpin') setPinDlg('Chef-PIN', function (p) { S.chefPin = p; save(); render(); toast('Chef-PIN gespeichert'); });
+}
+app.addEventListener('click', function (ev) {
+  var t = ev.target.closest('[data-act],[data-emp],[data-day],[data-open],[data-ren],[data-pin],[data-nopin],[data-del]'); if (!t) return;
+  var id;
+  if (t.hasAttribute('data-act')) act(t.getAttribute('data-act'));
+  else if (t.hasAttribute('data-emp')) openEmp(t.getAttribute('data-emp'));
+  else if (t.hasAttribute('data-day')) editDay(t.getAttribute('data-day'));
+  else if (t.hasAttribute('data-open')) go('sheet', { emp: t.getAttribute('data-open') });
+  else if ((id = t.getAttribute('data-ren'))) textDlg('Name ändern', emp(id).name, function (v) { emp(id).name = v; save(); render(); });
+  else if ((id = t.getAttribute('data-pin'))) setPinDlg('PIN für ' + emp(id).name, function (p) { emp(id).pin = p; save(); render(); toast('PIN gespeichert'); });
+  else if ((id = t.getAttribute('data-nopin'))) { emp(id).pin = null; save(); render(); toast('PIN entfernt'); }
+  else if ((id = t.getAttribute('data-del'))) confirmDlg(emp(id).name + ' samt allen Einträgen entfernen?', 'Entfernen', function () {
+    S.employees = S.employees.filter(function (e) { return e.id !== id; }); delete S.entries[id]; save(); render();
+  });
+});
+app.addEventListener('keydown', function (ev) {
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button]')) { ev.preventDefault(); ev.target.click(); }
+});
+app.addEventListener('submit', function (ev) {
+  if (ev.target.id !== 'addform') return;
+  ev.preventDefault(); var inp = document.getElementById('add-name'), v = inp.value.trim(); if (!v) { inp.focus(); return; }
+  var id = 'e' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+  if (S.demo) { delete S.demo; }
+  S.employees.push({ id: id, name: v, pin: null }); S.entries[id] = {}; save(); render(); toast(v + ' hinzugefügt');
+});
+app.addEventListener('change', function (ev) {
+  if (ev.target.id !== 'restore' || !ev.target.files[0]) return;
+  var r = new FileReader();
+  r.onload = function () {
+    var s; try { s = JSON.parse(r.result); } catch (err) { s = null; }
+    if (!s || !Array.isArray(s.employees) || !s.entries) { toast('Das ist keine gültige Sicherung.'); return; }
+    confirmDlg('Sicherung einspielen? Die jetzigen Einträge auf diesem Gerät werden ersetzt.', 'Ersetzen', function () { S = s; save(); render(); toast('Sicherung eingespielt'); });
+  };
+  r.readAsText(ev.target.files[0]);
+});
+
+// Gemeinsames Tablet: nach 3 Minuten ohne Eingabe zurück zur Namensauswahl.
+var idleT;
+function idle() { clearTimeout(idleT); idleT = setTimeout(function () { if (ui.view !== 'home') { closeDlg(); ui.chef = false; go('home'); } }, 180000); }
+['pointerdown', 'keydown', 'input'].forEach(function (n) { document.addEventListener(n, idle, true); });
+
+render(); idle();
+})();
+</script>
+<!--/BODY-->
+</body>
+</html>
