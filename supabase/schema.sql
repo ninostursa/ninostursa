@@ -36,6 +36,28 @@ do $$ begin
     check ((days_per_week is null or days_per_week between 1 and 7) and (hours_per_week is null or hours_per_week between 1 and 80));
 exception when duplicate_object then null; end $$;
 
+-- Urlaub: Anspruch in Arbeitstagen pro Arbeitsjahr, Eintrittsdatum, und ab welchem Stichtag die App rechnet
+-- (mit dem Resturlaub, der an diesem Tag noch offen war).
+alter table employees add column if not exists entry_date date;
+alter table employees add column if not exists vac_per_year numeric(5, 2);
+alter table employees add column if not exists leave_from date;
+alter table employees add column if not exists vac_open numeric(6, 2) not null default 0;
+do $$ begin
+  alter table employees add constraint employees_vac_check check (vac_per_year is null or vac_per_year between 0 and 60);
+exception when duplicate_object then null; end $$;
+
+-- Gutschriften und Korrekturen: Zeitausgleich-Tage (za) und Urlaubs-Korrekturen (u), nur durch Chefs
+create table if not exists leave_adjust (
+  id          uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references employees(id) on delete cascade,
+  kind        text not null check (kind in ('u', 'za')),
+  days        numeric(6, 2) not null check (days <> 0 and days between -365 and 365),
+  note        text,
+  created_at  timestamptz not null default now(),
+  created_by  text not null
+);
+create index if not exists leave_adjust_emp on leave_adjust(employee_id);
+
 create table if not exists sessions (
   token_hash  text primary key,
   employee_id uuid not null references employees(id) on delete cascade,
@@ -54,7 +76,7 @@ create table if not exists devices (
 create table if not exists entries (
   employee_id uuid not null references employees(id) on delete cascade,
   work_date   date not null,
-  kind        text not null check (kind in ('w', 'f', 'ks', 'u')),  -- Arbeit, Frei, Krankenstand, Urlaub
+  kind        text not null,  -- Arbeit, Frei, Krankenstand, Urlaub, Zeitausgleich (Prüfung siehe unten)
   von         time,
   bis         time,
   pause_min   int not null default 0 check (pause_min between 0 and 600),
@@ -67,7 +89,7 @@ create table if not exists requests (
   id            uuid primary key default gen_random_uuid(),
   employee_id   uuid not null references employees(id) on delete cascade,
   work_date     date not null,
-  kind          text not null check (kind in ('w', 'f', 'ks', 'u', 'del')),
+  kind          text not null,
   von           time,
   bis           time,
   pause_min     int not null default 0,
@@ -79,6 +101,11 @@ create table if not exists requests (
   decision_note text check (length(decision_note) <= 300)
 );
 create unique index if not exists requests_one_pending on requests(employee_id, work_date) where status = 'pending';
+
+alter table entries drop constraint if exists entries_kind_check;
+alter table entries add constraint entries_kind_check check (kind in ('w', 'f', 'ks', 'u', 'za'));
+alter table requests drop constraint if exists requests_kind_check;
+alter table requests add constraint requests_kind_check check (kind in ('w', 'f', 'ks', 'u', 'za', 'del'));
 
 create table if not exists audit (
   id          bigserial primary key,
@@ -120,8 +147,9 @@ alter table requests  enable row level security;
 alter table audit     enable row level security;
 alter table chefs     enable row level security;
 alter table settings  enable row level security;
+alter table leave_adjust enable row level security;
 -- Keine Policies: niemand liest Tabellen direkt. Alles läuft über die Funktionen unten.
-revoke all on employees, sessions, devices, entries, requests, audit, chefs, settings from anon, authenticated;
+revoke all on employees, sessions, devices, entries, requests, audit, chefs, settings, leave_adjust from anon, authenticated;
 
 -- ---------------------------------------------------------------- Hilfsfunktionen
 
@@ -152,6 +180,87 @@ language sql immutable as $$
 $$;
 
 -- Österreichische Sozialversicherungsnummer: 10 Ziffern, 4. Ziffer ist die Prüfziffer.
+-- Gesetzliche Feiertage in Österreich
+create or replace function is_holiday(d date) returns boolean language plpgsql immutable as $$
+declare y int := extract(year from d); a int; b int; c int; dd int; e int; f int; g int; h int; i int; k int; l int; m int; easter date;
+begin
+  if to_char(d, 'MM-DD') in ('01-01', '01-06', '05-01', '08-15', '10-26', '11-01', '12-08', '12-25', '12-26') then return true; end if;
+  a := y % 19; b := y / 100; c := y % 100; dd := b / 4; e := b % 4; f := (b + 8) / 25; g := (b - f + 1) / 3;
+  h := (19 * a + b - dd - g + 15) % 30; i := c / 4; k := c % 4; l := (32 + 2 * e + 2 * i - h - k) % 7; m := (a + 11 * h + 22 * l) / 451;
+  easter := make_date(y, (h + l - 7 * m + 114) / 31, ((h + l - 7 * m + 114) % 31) + 1);
+  return d - easter in (1, 39, 50, 60);
+end $$;
+
+-- Tage mit Krankenstand, Urlaub oder Zeitausgleich, die gezählt werden: pro Woche (Mo–So) höchstens so viele,
+-- wie laut Zyklus gearbeitet wird, abzüglich der Arbeitstage dieser Woche, in Datumsreihenfolge.
+-- Urlaub und Zeitausgleich an einem Feiertag zählen nicht (der Feiertag ist ohnehin frei).
+create or replace function counted_leave(p_emp uuid, p_from date)
+returns table(work_date date, kind text)
+language sql stable set search_path = public, pg_temp as $$
+  with e as (select x.work_date, x.kind, week_start(x.work_date) wk from entries x
+              where x.employee_id = p_emp and x.work_date >= week_start(p_from)),
+       w as (select wk, count(*) filter (where e.kind = 'w') worked from e group by wk),
+       r as (select e.*, row_number() over (partition by e.wk order by e.work_date) rn from e
+              where e.kind in ('ks', 'u', 'za') and not (e.kind in ('u', 'za') and is_holiday(e.work_date)))
+  select r.work_date, r.kind from r join w using (wk)
+   where r.rn <= coalesce((select days_per_week from employees where id = p_emp), 7) - w.worked and r.work_date >= p_from
+$$;
+
+-- Urlaubsanspruch, der vom Eintritt bis einschließlich d entstanden ist (österreichische Regel):
+-- im ersten Arbeitsjahr in den ersten 6 Monaten anteilig, danach der volle Jahresanspruch,
+-- ab dem zweiten Arbeitsjahr jeweils der volle Anspruch am Beginn des Arbeitsjahres.
+create or replace function vac_granted(p_emp uuid, d date) returns numeric
+language sql stable set search_path = public, pg_temp as $$
+  select case when e.vac_per_year is null or e.entry_date is null or d < e.entry_date then 0
+              else (case when d < (e.entry_date + interval '6 months')::date
+                         then e.vac_per_year * (d - e.entry_date + 1) / 365.0 else e.vac_per_year end)
+                   + e.vac_per_year * extract(year from age(d, e.entry_date)) end
+    from employees e where e.id = p_emp
+$$;
+
+-- Stand von Urlaub und Zeitausgleich am Tag p_asof (verbraucht = alle gezählten Tage ab dem Stichtag, auch geplante)
+create or replace function leave_json(p_emp uuid, p_asof date) returns jsonb
+language plpgsql stable set search_path = public, pg_temp as $$
+declare e employees; fr date; ug numeric; ua numeric; uu numeric; za numeric; zu numeric;
+begin
+  select * into e from employees where id = p_emp;
+  fr := coalesce(e.leave_from, e.entry_date, e.created_at::date);
+  ug := vac_granted(p_emp, p_asof) - vac_granted(p_emp, fr - 1);
+  select coalesce(sum(days) filter (where kind = 'u'), 0), coalesce(sum(days) filter (where kind = 'za'), 0) into ua, za
+    from leave_adjust where employee_id = p_emp;
+  select count(*) filter (where kind = 'u'), count(*) filter (where kind = 'za') into uu, zu from counted_leave(p_emp, fr);
+  return jsonb_build_object('entry_date', e.entry_date, 'vac_per_year', e.vac_per_year, 'leave_from', fr, 'vac_open', e.vac_open,
+    'u_granted', round(ug, 2), 'u_adjust', ua, 'u_used', uu, 'u_left', round(e.vac_open + ug + ua - uu, 2),
+    'za_total', za, 'za_used', zu, 'za_left', za - zu, 'asof', p_asof);
+end $$;
+
+-- 2.5 -> '2,5', 3.00 -> '3'
+create or replace function fmt_days(n numeric) returns text language sql immutable as $$
+  select replace(rtrim(rtrim(to_char(round(n, 2), 'FM999990.00'), '0'), '.'), '.', ',')
+$$;
+
+-- Prüft, ob nach dem Eintrag (p_kind am p_date) noch genug Urlaub bzw. Zeitausgleich da ist. Ändert nichts.
+create or replace function leave_problem(p_emp uuid, p_date date, p_kind text) returns text
+language plpgsql volatile set search_path = public, pg_temp as $$
+declare j jsonb;
+begin
+  if p_kind not in ('u', 'za') then return null; end if;
+  begin
+    insert into entries(employee_id, work_date, kind) values (p_emp, p_date, p_kind)
+    on conflict (employee_id, work_date) do update set kind = excluded.kind, von = null, bis = null, pause_min = 0;
+    j := leave_json(p_emp, p_date);
+    raise exception using errcode = 'LP001';
+  exception when sqlstate 'LP001' then null;
+  end;
+  if p_kind = 'u' and (j->>'u_left')::numeric < -0.004 then
+    return 'Nicht genug Urlaub: Es sind nur noch ' || fmt_days(greatest((j->>'u_left')::numeric + 1, 0)) || ' Tage übrig. Bitte beim Chef melden.';
+  end if;
+  if p_kind = 'za' and (j->>'za_left')::numeric < -0.004 then
+    return 'Nicht genug Zeitausgleich: Es sind nur noch ' || fmt_days(greatest((j->>'za_left')::numeric + 1, 0)) || ' Tage übrig. Bitte beim Chef melden.';
+  end if;
+  return null;
+end $$;
+
 create or replace function svnr_ok(p text) returns boolean
 language plpgsql immutable as $$
 declare w int[] := array[3, 7, 9, 0, 5, 8, 4, 2, 1, 6]; s int := 0; i int;
@@ -211,7 +320,7 @@ end $$;
 create or replace function entry_problem(p_kind text, p_von time, p_bis time, p_pause int) returns text
 language plpgsql immutable as $$
 begin
-  if p_kind not in ('w', 'f', 'ks', 'u') then return 'Unbekannte Art.'; end if;
+  if p_kind not in ('w', 'f', 'ks', 'u', 'za') then return 'Unbekannte Art.'; end if;
   if p_kind <> 'w' then return null; end if;
   if p_von is null then return 'Bitte die Beginnzeit eintragen.'; end if;
   if coalesce(p_pause, 0) < 0 or coalesce(p_pause, 0) > 600 then return 'Die Pause ist ungültig.'; end if;
@@ -331,6 +440,7 @@ begin
     'name', (select name from employees where id = me),
     'days_per_week', (select days_per_week from employees where id = me),
     'hours_per_week', (select hours_per_week from employees where id = me),
+    'leave', leave_json(me, vienna_today()),
     'today', vienna_today(),
     'now', now(),
     'editable', (select coalesce(jsonb_agg(jsonb_build_object('date', d, 'until', edit_deadline(d)) order by d), '[]'::jsonb)
@@ -356,6 +466,8 @@ begin
   end if;
   prob := entry_problem(p_kind, p_von, p_bis, p_pause);
   if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
+  prob := leave_problem(me, p_date, p_kind);
+  if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
   perform write_entry(me, p_date, p_kind, p_von, p_bis, p_pause, 'Mitarbeiter');
   return jsonb_build_object('ok', true);
 end $$;
@@ -378,6 +490,8 @@ begin
     if p_kind = 'w' and p_bis is null then
       return jsonb_build_object('ok', false, 'error', 'Bitte auch das Ende („bis“) eintragen.');
     end if;
+    prob := leave_problem(me, p_date, p_kind);
+    if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
   end if;
   update requests set status = 'cancelled', decided_at = now(), decided_by = 'Mitarbeiter'
    where employee_id = me and work_date = p_date and status = 'pending';
@@ -442,6 +556,7 @@ begin
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'username', e.username,
                      'active', e.active, 'locked', e.locked_until is not null and e.locked_until > now(),
                      'days_per_week', e.days_per_week, 'hours_per_week', e.hours_per_week,
+                     'leave', leave_json(e.id, vienna_today()),
                      'last_entry', (select max(work_date) from entries x where x.employee_id = e.id)) order by e.name), '[]'::jsonb)
                    from employees e),
     'entries', entries_json(null, week_start(f), week_end(t)),
@@ -476,38 +591,52 @@ begin
     prob := entry_problem(p_kind, p_von, p_bis, p_pause);
     if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
   end if;
+  prob := case when p_kind in ('u', 'za') then leave_problem(p_emp, p_date, p_kind) end;
   perform write_entry(p_emp, p_date, p_kind, p_von, p_bis, p_pause, chef_actor());
   -- Ein offener Antrag für diesen Tag ist damit erledigt.
   update requests set status = 'cancelled', decided_at = now(), decided_by = chef_actor(),
          decision_note = 'Vom Chef direkt eingetragen'
    where employee_id = p_emp and work_date = p_date and status = 'pending';
-  return jsonb_build_object('ok', true);
+  -- Chefs dürfen über das Guthaben hinaus eintragen, bekommen aber einen Hinweis.
+  return jsonb_build_object('ok', true, 'warning', case when prob is not null then
+    'Gespeichert. Achtung: ' || case when p_kind = 'u' then 'Urlaub' else 'Zeitausgleich' end || ' ist damit im Minus.' end);
 end $$;
 
 create or replace function chef_decide(p_id uuid, p_approve boolean, p_note text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare r requests;
+declare r requests; warn text;
 begin
   perform require_chef();
   select * into r from requests where id = p_id and status = 'pending' for update;
   if r.id is null then return jsonb_build_object('ok', false, 'error', 'Dieser Antrag ist schon erledigt.'); end if;
   if p_approve then
+    warn := case when r.kind in ('u', 'za') then leave_problem(r.employee_id, r.work_date, r.kind) end;
     perform write_entry(r.employee_id, r.work_date, r.kind, r.von, r.bis, r.pause_min, chef_actor() || ' (Freigabe)');
   end if;
   update requests set status = case when p_approve then 'approved' else 'rejected' end,
          decided_at = now(), decided_by = chef_actor(), decision_note = nullif(trim(coalesce(p_note, '')), '')
    where id = p_id;
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'warning', case when warn is not null then
+    'Freigegeben. Achtung: ' || case when r.kind = 'u' then 'Urlaub' else 'Zeitausgleich' end || ' ist damit im Minus.' end);
 end $$;
 
 -- Neuer Mitarbeiter. p_pin ist die Sozialversicherungsnummer (Leerzeichen sind erlaubt).
 -- Gespeichert wird nur ein bcrypt-Hash, nie die Nummer selbst.
+-- p_entry: Eintrittsdatum, p_vac: Urlaubstage pro Arbeitsjahr,
+-- p_vac_open: Resturlaub heute (nur bei Eintritt in der Vergangenheit; null = ab Eintritt berechnen),
+-- p_za: Zeitausgleich-Guthaben in Tagen zum Start.
 drop function if exists chef_add_employee(text, text, text);
-create or replace function chef_add_employee(p_name text, p_username text, p_pin text, p_days int, p_hours numeric) returns jsonb
+drop function if exists chef_add_employee(text, text, text, int, numeric);
+create or replace function chef_add_employee(p_name text, p_username text, p_pin text, p_days int, p_hours numeric,
+  p_entry date, p_vac numeric, p_vac_open numeric default null, p_za numeric default 0) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin);
+declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin); nid uuid;
 begin
   perform require_chef();
+  if p_entry is null then return jsonb_build_object('ok', false, 'error', 'Bitte das Eintrittsdatum angeben.'); end if;
+  if p_vac is null or p_vac not between 0 and 60 then return jsonb_build_object('ok', false, 'error', 'Bitte die Urlaubstage pro Jahr angeben (0 bis 60).'); end if;
+  if coalesce(p_vac_open, 0) not between -60 and 200 or coalesce(p_za, 0) not between -365 and 365 then
+    return jsonb_build_object('ok', false, 'error', 'Resturlaub oder Zeitausgleich ist ungültig.'); end if;
   if p_days is null or p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Bitte die Arbeitstage pro Woche angeben (1 bis 7).'); end if;
   if p_hours is null or p_hours not between 1 and 80 then return jsonb_build_object('ok', false, 'error', 'Bitte die Stunden pro Woche angeben (1 bis 80).'); end if;
   if length(trim(coalesce(p_name, ''))) = 0 then return jsonb_build_object('ok', false, 'error', 'Bitte einen Namen eingeben.'); end if;
@@ -517,23 +646,58 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.'); end if;
   if exists (select 1 from employees where username = u) then
     return jsonb_build_object('ok', false, 'error', 'Diesen Benutzernamen gibt es schon.'); end if;
-  insert into employees(name, username, pin_hash, days_per_week, hours_per_week)
-  values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)), p_days, p_hours);
+  insert into employees(name, username, pin_hash, days_per_week, hours_per_week, entry_date, vac_per_year, leave_from, vac_open)
+  values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)), p_days, p_hours, p_entry, p_vac,
+          -- ohne Resturlaub-Angabe rechnet die App ab dem Eintritt, sonst ab heute mit dem angegebenen Resturlaub
+          case when p_vac_open is null or p_entry >= vienna_today() then p_entry else vienna_today() end,
+          case when p_vac_open is null or p_entry >= vienna_today() then 0 else p_vac_open end)
+  returning id into nid;
+  if coalesce(p_za, 0) <> 0 then
+    insert into leave_adjust(employee_id, kind, days, note, created_by) values (nid, 'za', p_za, 'Guthaben beim Anlegen', chef_actor());
+  end if;
   return jsonb_build_object('ok', true);
 end $$;
 
--- Name, Aktiv-Status und Arbeitszyklus ändern. null lässt den jeweiligen Wert, wie er ist.
+-- Name, Aktiv-Status, Arbeitszyklus und Urlaubsdaten ändern. null lässt den jeweiligen Wert, wie er ist.
 drop function if exists chef_update_employee(uuid, text, boolean);
-create or replace function chef_update_employee(p_id uuid, p_name text, p_active boolean, p_days int default null, p_hours numeric default null) returns jsonb
+drop function if exists chef_update_employee(uuid, text, boolean, int, numeric);
+create or replace function chef_update_employee(p_id uuid, p_name text, p_active boolean, p_days int default null, p_hours numeric default null,
+  p_entry date default null, p_vac numeric default null, p_leave_from date default null, p_vac_open numeric default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 begin
   perform require_chef();
+  if p_vac is not null and p_vac not between 0 and 60 then return jsonb_build_object('ok', false, 'error', 'Die Urlaubstage pro Jahr müssen zwischen 0 und 60 liegen.'); end if;
+  if p_vac_open is not null and p_vac_open not between -60 and 200 then return jsonb_build_object('ok', false, 'error', 'Der Resturlaub ist ungültig.'); end if;
   if p_days is not null and p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Die Arbeitstage pro Woche müssen zwischen 1 und 7 liegen.'); end if;
   if p_hours is not null and p_hours not between 1 and 80 then return jsonb_build_object('ok', false, 'error', 'Die Stunden pro Woche müssen zwischen 1 und 80 liegen.'); end if;
   update employees set name = coalesce(nullif(trim(p_name), ''), name), active = coalesce(p_active, active),
-         days_per_week = coalesce(p_days, days_per_week), hours_per_week = coalesce(p_hours, hours_per_week) where id = p_id;
+         days_per_week = coalesce(p_days, days_per_week), hours_per_week = coalesce(p_hours, hours_per_week),
+         entry_date = coalesce(p_entry, entry_date), vac_per_year = coalesce(p_vac, vac_per_year),
+         leave_from = coalesce(p_leave_from, leave_from, p_entry), vac_open = coalesce(p_vac_open, vac_open) where id = p_id;
   if p_active = false then delete from sessions where employee_id = p_id; end if;
   return jsonb_build_object('ok', found);
+end $$;
+
+-- Zeitausgleich-Tage gutschreiben oder Urlaub korrigieren (positiv = dazu, negativ = weg)
+create or replace function chef_leave_adjust(p_emp uuid, p_kind text, p_days numeric, p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  if p_kind not in ('u', 'za') then return jsonb_build_object('ok', false, 'error', 'Unbekannte Art.'); end if;
+  if p_days is null or p_days = 0 or abs(p_days) > 365 then return jsonb_build_object('ok', false, 'error', 'Bitte die Anzahl der Tage angeben.'); end if;
+  if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
+  insert into leave_adjust(employee_id, kind, days, note, created_by)
+  values (p_emp, p_kind, round(p_days, 2), nullif(trim(coalesce(p_note, '')), ''), chef_actor());
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function chef_leave(p_emp uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  return jsonb_build_object('leave', leave_json(p_emp, vienna_today()),
+    'adjust', (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'days', days, 'note', note, 'at', created_at, 'by', created_by)
+                order by created_at desc), '[]'::jsonb) from leave_adjust where employee_id = p_emp));
 end $$;
 
 -- Sozialversicherungsnummer neu eintragen (z. B. Tippfehler beim Anlegen). Hebt auch eine Sperre auf.
@@ -617,7 +781,9 @@ begin
   res := jsonb_build_object(
     'format', 'stundenliste-backup-1', 'created_at', now(),
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'username', username, 'active', active,
-                   'days_per_week', days_per_week, 'hours_per_week', hours_per_week, 'created_at', created_at)), '[]'::jsonb) from employees),
+                   'days_per_week', days_per_week, 'hours_per_week', hours_per_week, 'entry_date', entry_date, 'vac_per_year', vac_per_year,
+                   'leave_from', leave_from, 'vac_open', vac_open, 'created_at', created_at)), '[]'::jsonb) from employees),
+    'leave_adjust', (select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) from leave_adjust l),
     'entries', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from entries x),
     'requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from requests r),
     'audit', (select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb) from audit a));
@@ -636,7 +802,9 @@ grant execute on function
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
-  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric), chef_update_employee(uuid, text, boolean, int, numeric),
+  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric),
+  chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric),
+  chef_leave_adjust(uuid, text, numeric, text), chef_leave(uuid),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup()
 to authenticated;

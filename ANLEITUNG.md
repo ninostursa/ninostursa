@@ -41,14 +41,14 @@ Die App besteht nur aus Dateien (`index.html`, `app.js`, `style.css`, `config.js
 ## 6. Erster Start
 
 1. App öffnen → **Anmeldung für Chefs → Konto anlegen**. Das erste Chef-Konto ist sofort aktiv und **Superadmin**.
-2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name, **Sozialversicherungsnummer** und **Arbeitszyklus** (Arbeitstage und Stunden pro Woche, z. B. 5 Tage / 40 h). Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
+2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name, **Sozialversicherungsnummer** **Arbeitszyklus** (Arbeitstage und Stunden pro Woche, z. B. 5 Tage / 40 h), **Eintrittsdatum**, **Urlaubstage pro Arbeitsjahr** und bei Bedarf **Resturlaub** und **Zeitausgleich-Guthaben**. Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
 3. Weitere Chefs legen sich selbst ein Konto an. Der Superadmin gibt sie unter **Zu erledigen** oder **Einstellungen → Chefs** frei.
 
 ### Rollen
 
 | | Chef | Superadmin |
 |---|---|---|
-| Mitarbeiter anlegen, bearbeiten (Name, Arbeitszyklus), SV-Nummer korrigieren, Sperre aufheben, deaktivieren | ✓ | ✓ |
+| Mitarbeiter anlegen, bearbeiten (Name, Arbeitszyklus, Urlaub), Zeitausgleich gutschreiben, SV-Nummer korrigieren, Sperre aufheben, deaktivieren | ✓ | ✓ |
 | Nachträge freigeben, Stunden korrigieren, Export, Sicherung, Tablets | ✓ | ✓ |
 | Chefs freischalten und entfernen | – | ✓ |
 | Andere zum Superadmin machen oder es ihnen entziehen | – | ✓ |
@@ -78,6 +78,15 @@ Unter jeder Stundenliste steht die Monatsabrechnung: gearbeitete Tage und Stunde
 - Darüber hinausgehende Tage stehen mit „–“ in der Liste und werden nicht gerechnet.
 - Der Zyklus wird unter **Mitarbeiter → Bearbeiten** geändert. Die Änderung gilt für alle Monate, auch vergangene. Darum vor einer Änderung den abgeschlossenen Monat exportieren.
 - Im Reiter **Monat** und in der CSV-Datei stehen dieselben Summen für alle Mitarbeiter.
+
+## Urlaub und Zeitausgleich
+
+- **Urlaubsanspruch** in Arbeitstagen pro Arbeitsjahr (bei 5 Tagen pro Woche meist 25). Gerechnet nach der österreichischen Regel ab dem Eintrittsdatum: in den ersten 6 Monaten anteilig, danach der volle Anspruch, ab dem zweiten Arbeitsjahr jeweils der volle Anspruch am Jahrestag des Eintritts. Nach 25 Dienstjahren (30 Werktage) den Anspruch unter **Bearbeiten** erhöhen.
+- **Wer schon länger da ist:** Beim Anlegen den **Resturlaub heute** eintragen. Die App rechnet dann ab heute weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum. Später lässt sich das unter **Bearbeiten** mit *Stichtag* und *Resturlaub am Stichtag* ändern.
+- **Zeitausgleich (Guttage):** Unter **Mitarbeiter → Urlaub & ZA** schreibt ein Chef Tage gut (z. B. „+2, Überstunden Lese“) oder zieht welche ab („-1“). Dort lässt sich auch der Urlaub korrigieren. Jede Buchung wird mit Name und Zeit gespeichert.
+- Mitarbeiter tragen „Urlaub“ oder „Zeitausgleich“ als Tagesart ein. Ist nicht genug übrig, lässt die App das nicht zu und schickt den Mitarbeiter zum Chef. Chefs dürfen trotzdem eintragen und sehen dann einen Hinweis, dass das Konto im Minus ist.
+- Abgezogen werden nur Tage, die laut Wochen-Zyklus zählen. Urlaub oder Zeitausgleich an einem Feiertag zählt nicht.
+- Der Stand („Urlaub übrig“, „Zeitausgleich übrig“) steht unter jeder Stundenliste und in der Mitarbeiterliste.
 
 ## Sicherung
 
