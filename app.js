@@ -87,7 +87,7 @@ function errText(err) {
   if (/not_admin/.test(m)) return 'Das darf nur ein Superadmin.';
   if (/unknown_device/.test(m)) return 'unknown_device';
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'Keine Verbindung zum Server. Bitte Internet prüfen und nochmal versuchen.';
-  if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort ist falsch.';
+  if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort ist falsch. Noch kein Konto? Dann unten auf „Konto anlegen“ klicken.';
   if (/Email not confirmed/i.test(m)) return 'Bitte zuerst den Link in der Bestätigungs-E-Mail anklicken.';
   if (/already registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.';
   if (/Password should be/i.test(m)) return 'Das Passwort muss mindestens 8 Zeichen haben.';
