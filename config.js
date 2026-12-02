@@ -3,6 +3,6 @@
 // Der "anon / public"-Schlüssel ist dafür gedacht, öffentlich in einer Web-App zu stehen.
 // NIEMALS den "service_role"- oder "secret"-Schlüssel hier eintragen!
 window.STUNDENLISTE_CONFIG = {
-  supabaseUrl: 'https://DEIN-PROJEKT.supabase.co',
+  supabaseUrl: 'https://qhsykjhqmlvrodrqdfwi.supabase.co',
   supabaseAnonKey: 'DEIN-ANON-KEY'
 };
