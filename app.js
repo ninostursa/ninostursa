@@ -1,0 +1,852 @@
+/* Stundenliste – Web-App
+ * Mitarbeiter: Benutzername + PIN (Handy) oder Namenskachel + PIN (Betriebs-Tablet).
+ * Chefs: E-Mail + Passwort. Alle Daten liegen in Supabase (siehe supabase/schema.sql).
+ */
+(function () {
+'use strict';
+
+/* ================================================================ Grundlagen */
+var CFG = window.STUNDENLISTE_CONFIG || {};
+var LS = {
+  get: function (k) { try { return localStorage.getItem('sl.' + k); } catch (e) { return null; } },
+  set: function (k, v) { try { if (v == null) localStorage.removeItem('sl.' + k); else localStorage.setItem('sl.' + k, v); } catch (e) {} }
+};
+var WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+var WDL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+var MON = ['Jänner', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+var KIND = { w: 'Arbeit', f: 'Frei', ks: 'Krankenstand', u: 'Urlaub', del: 'Eintrag löschen' };
+var TABLET_IDLE_MS = 90 * 1000;
+
+var app = document.getElementById('app'), dlg = document.getElementById('dlg'), toastEl = document.getElementById('toast');
+var sb = null;
+var st = {
+  view: 'boot',          // boot | setup | login | tablet | emp | chef-login | chef-wait | chef
+  emp: null,             // { token, name, username, tablet }
+  y: 0, m: 0,            // angezeigter Monat (m = 1..12)
+  month: null,           // Daten emp_month
+  chef: null,            // { email }
+  ov: null,              // Daten chef_overview
+  tab: 'todo',
+  sheetEmp: null,        // Chef sieht das Blatt dieses Mitarbeiters
+  q: '',                 // Suchfeld
+  tabletList: null,
+  busy: false
+};
+
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function ymd(y, m, d) { return y + '-' + pad2(m) + '-' + pad2(d); }
+function parts(s) { var p = s.split('-'); return [+p[0], +p[1], +p[2]]; }
+function dateObj(s) { var p = parts(s); return new Date(p[0], p[1] - 1, p[2]); }
+function daysIn(y, m) { return new Date(y, m, 0).getDate(); }
+function toMin(t) { var p = t.split(':'); return (+p[0]) * 60 + (+p[1]); }
+function minutesOf(e) {
+  if (!e || e.kind !== 'w' || !e.von || !e.bis) return 0;
+  return Math.max(0, (toMin(e.bis) - toMin(e.von) + 1440) % 1440 - (e.pause || 0));
+}
+function fmtH(min) { return (min / 60).toLocaleString('de-AT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtDay(s) { var d = dateObj(s); return WD[d.getDay()] + ' ' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '.'; }
+function fmtDayLong(s) { var d = dateObj(s); return WDL[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
+var fmtDeadline = new Intl.DateTimeFormat('de-AT', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
+var fmtStamp = new Intl.DateTimeFormat('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
+function stamp(iso) { return iso ? fmtStamp.format(new Date(iso)) : ''; }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function entryText(e) {
+  if (!e) return '–';
+  if (e.kind === 'del') return 'Eintrag löschen';
+  if (e.kind !== 'w') return KIND[e.kind];
+  return e.von + '–' + (e.bis || '?') + (e.pause ? ' · ' + e.pause + ' min Pause' : '') + (e.bis ? ' · ' + fmtH(minutesOf(e)) + '\u00a0h' : '');
+}
+function initials(name) { return name.split(/\s+/).map(function (p) { return p.charAt(0); }).slice(0, 2).join('').toUpperCase(); }
+
+/* Österreichische Feiertage */
+var holCache = {};
+function holidays(y) {
+  if (holCache[y]) return holCache[y];
+  var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451),
+    em = Math.floor((h + l - 7 * mm + 114) / 31), ed = ((h + l - 7 * mm + 114) % 31) + 1;
+  var H = {};
+  function fix(m, d2, n) { H[ymd(y, m, d2)] = n; }
+  function rel(off, n) { var dt = new Date(y, em - 1, ed + off); H[ymd(dt.getFullYear(), dt.getMonth() + 1, dt.getDate())] = n; }
+  fix(1, 1, 'Neujahr'); fix(1, 6, 'Hl. Drei Könige'); rel(1, 'Ostermontag'); fix(5, 1, 'Staatsfeiertag');
+  rel(39, 'Christi Himmelfahrt'); rel(50, 'Pfingstmontag'); rel(60, 'Fronleichnam'); fix(8, 15, 'Mariä Himmelfahrt');
+  fix(10, 26, 'Nationalfeiertag'); fix(11, 1, 'Allerheiligen'); fix(12, 8, 'Mariä Empfängnis');
+  fix(12, 25, 'Christtag'); fix(12, 26, 'Stefanitag');
+  return (holCache[y] = H);
+}
+
+var toastT;
+function toast(msg) { toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { toastEl.hidden = true; }, 2800); }
+
+/* ================================================================ Server */
+function errText(err) {
+  var m = (err && (err.message || err.error_description || err.msg)) || String(err);
+  if (/not_logged_in/.test(m)) return 'not_logged_in';
+  if (/not_chef/.test(m)) return 'Dieses Konto ist kein freigeschalteter Chef.';
+  if (/unknown_device/.test(m)) return 'unknown_device';
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'Keine Verbindung zum Server. Bitte Internet prüfen und nochmal versuchen.';
+  if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort ist falsch.';
+  if (/Email not confirmed/i.test(m)) return 'Bitte zuerst den Link in der Bestätigungs-E-Mail anklicken.';
+  if (/already registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto. Bitte anmelden.';
+  if (/Password should be/i.test(m)) return 'Das Passwort muss mindestens 8 Zeichen haben.';
+  if (/rate limit/i.test(m)) return 'Zu viele Versuche. Bitte kurz warten.';
+  return m;
+}
+function rpc(name, args) {
+  return sb.rpc(name, args || {}).then(function (r) {
+    if (r.error) throw new Error(errText(r.error));
+    return r.data;
+  }, function (e) { throw new Error(errText(e)); });
+}
+function handleErr(e) {
+  var m = e && e.message;
+  if (m === 'not_logged_in') { empSignedOut('Bitte neu anmelden.'); return; }
+  if (m === 'unknown_device') { LS.set('device', null); st.tabletList = null; go('login'); toast('Dieses Tablet ist nicht mehr freigeschaltet.'); return; }
+  toast(m || 'Unbekannter Fehler');
+}
+
+/* ================================================================ Dialoge */
+function openDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function closeDlg() { if (dlg.open) dlg.close(); dlg.innerHTML = ''; dlg.onclick = null; dlg.onkeydown = null; }
+dlg.addEventListener('cancel', function () { setTimeout(closeDlg, 0); });
+
+function confirmDlg(title, text, okLabel, cb, danger) {
+  openDlg('<div class="stack"><h2>' + esc(title) + '</h2>' + (text ? '<p>' + esc(text) + '</p>' : '') +
+    '<div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn grow ' + (danger ? 'danger' : 'primary') + '" data-d="yes">' + esc(okLabel) + '</button></div></div>');
+  dlg.onclick = function (ev) { var d = ev.target.closest('[data-d]'); if (!d) return; d = d.getAttribute('data-d'); closeDlg(); if (d === 'yes') cb(); };
+}
+
+/* Formular für einen Tag. opts: { date, entry, mode: 'emp' | 'request' | 'chef', request, history(fn) } */
+function dayDlg(opts) {
+  var e = opts.entry, req = opts.request, base = (opts.mode === 'request' && req && req.status === 'pending') ? req : e;
+  var t = base ? (base.kind === 'del' ? 'w' : base.kind) : 'w';
+  var H = holidays(parts(opts.date)[0])[opts.date];
+  var head = '<div class="stack" style="gap:6px"><h2>' + esc(fmtDayLong(opts.date)) + '</h2>' +
+    (H ? '<p class="small"><span class="chip" style="background:var(--holiday);color:var(--holiday-ink)">Feiertag: ' + esc(H) + '</span></p>' : '') +
+    (opts.who ? '<p class="muted">' + esc(opts.who) + '</p>' : '') + '</div>';
+  var info = '';
+  if (opts.mode === 'request') {
+    info = '<div class="notice"><span>Dieser Tag ist gesperrt. Deine Angaben gehen als <b>Nachtrag</b> an den Chef und zählen erst nach der Freigabe.</span></div>';
+    if (e) info += '<p class="small muted">Derzeit eingetragen: <b>' + esc(entryText(e)) + '</b></p>';
+    if (req && req.status === 'rejected') info += '<div class="notice bad"><span>Dein letzter Antrag wurde abgelehnt' + (req.decision_note ? ': „' + esc(req.decision_note) + '“' : '.') + '</span></div>';
+  } else if (opts.mode === 'emp' && opts.until) {
+    info = '<p class="small muted">Änderbar bis ' + esc(fmtDeadline.format(new Date(opts.until))) + ' Uhr.</p>';
+  }
+  var kinds = ['w', 'f', 'ks', 'u'];
+  openDlg('<form id="dayform" class="stack" novalidate>' + head + info +
+    '<div class="seg" role="radiogroup" aria-label="Art des Tages">' + kinds.map(function (c) {
+      return '<label><input type="radio" name="t" id="day-t-' + c + '" value="' + c + '"' + (c === t ? ' checked' : '') + '><span>' + KIND[c] + '</span></label>';
+    }).join('') + '</div>' +
+    '<div id="day-times" class="stack"><div class="two"><label class="lbl">von<input type="time" id="day-von" value="' + esc(base && base.von || '') + '"></label>' +
+    '<label class="lbl">bis<input type="time" id="day-bis" value="' + esc(base && base.bis || '') + '"></label></div>' +
+    '<label class="lbl">Pause in Minuten<input type="number" id="day-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (base && base.pause || 0) + '"></label>' +
+    '<div class="row">' + [0, 15, 30, 45, 60].map(function (v) { return '<button type="button" class="btn sm" data-p="' + v + '">' + (v ? v + ' min' : 'keine') + '</button>'; }).join('') + '</div>' +
+    '<div class="daysum"><span id="day-note" class="small">Tagessumme</span><b id="day-sum">–</b></div></div>' +
+    (opts.mode === 'request' ? '<label class="lbl">Begründung (für den Chef)<textarea id="day-reason" maxlength="300" placeholder="z. B. Eintragen vergessen">' + esc(req && req.status === 'pending' && req.note || '') + '</textarea></label>' : '') +
+    '<p class="err" id="day-err"></p>' +
+    '<div class="row">' +
+      (opts.mode !== 'request' && e ? '<button type="button" class="btn danger" data-d="del">Löschen</button>' : '') +
+      (opts.mode === 'request' && req && req.status === 'pending' ? '<button type="button" class="btn danger" data-d="withdraw">Antrag zurückziehen</button>' : '') +
+      '<button type="button" class="btn grow" data-d="no">Abbrechen</button>' +
+      '<button class="btn primary grow" id="day-ok">' + (opts.mode === 'request' ? 'Nachtrag senden' : 'Speichern') + '</button></div>' +
+    (opts.history ? '<button type="button" class="btn quiet sm" data-d="hist">Änderungsverlauf anzeigen</button><div id="day-hist" class="hist"></div>' : '') +
+    '</form>');
+  var f = document.getElementById('dayform'), von = document.getElementById('day-von'), bis = document.getElementById('day-bis'), pa = document.getElementById('day-pause'), err = document.getElementById('day-err');
+  function cur() { return { kind: f.elements.t.value, von: von.value, bis: bis.value, pause: Math.max(0, parseInt(pa.value, 10) || 0) }; }
+  function upd() {
+    var c = cur(); document.getElementById('day-times').hidden = c.kind !== 'w';
+    var note = 'Tagessumme', sum = '–';
+    if (c.von && c.bis) { sum = fmtH(minutesOf(c)) + '\u00a0h'; if (toMin(c.bis) <= toMin(c.von)) note = 'Tagessumme · Ende am Folgetag'; }
+    else if (c.von) note = opts.mode === 'request' ? 'Bitte auch das Ende eintragen' : 'Ende noch offen – später ergänzen';
+    document.getElementById('day-note').textContent = note; document.getElementById('day-sum').textContent = sum;
+  }
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+  function busy(b) { Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = b; }); }
+  function run(promise, okMsg) {
+    busy(true); err.textContent = '';
+    promise.then(function (r) {
+      if (r && r.ok === false) { busy(false); err.textContent = r.error; return; }
+      closeDlg(); toast(okMsg); opts.done && opts.done();
+    }).catch(function (x) { busy(false); if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
+  }
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    var d = b.getAttribute('data-d');
+    if (b.hasAttribute('data-p')) { pa.value = b.getAttribute('data-p'); upd(); }
+    else if (d === 'no') closeDlg();
+    else if (d === 'del') run(opts.save({ kind: 'del', von: null, bis: null, pause: 0 }), 'Eintrag gelöscht');
+    else if (d === 'withdraw') run(opts.withdraw(), 'Antrag zurückgezogen');
+    else if (d === 'hist') {
+      var box = document.getElementById('day-hist'); box.innerHTML = '<p class="muted small">Lädt …</p>';
+      opts.history().then(function (list) {
+        box.innerHTML = list.length ? list.map(function (h) {
+          var n = h.new ? entryText({ kind: h.new.kind, von: h.new.von && h.new.von.slice(0, 5), bis: h.new.bis && h.new.bis.slice(0, 5), pause: h.new.pause_min }) : 'gelöscht';
+          return '<div><b>' + esc(stamp(h.at)) + '</b> · ' + esc(h.actor || '') + '<br>' + esc(n) + '</div>';
+        }).join('') : '<p class="muted small">Noch keine Änderungen.</p>';
+      }).catch(function (x) { box.textContent = x.message; });
+    }
+  };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); var c = cur();
+    if (c.kind === 'w') {
+      if (!c.von) { err.textContent = 'Bitte die Beginnzeit („von“) eintragen.'; return; }
+      if (c.bis && c.bis === c.von) { err.textContent = '„von“ und „bis“ sind gleich.'; return; }
+      if (opts.mode === 'request' && !c.bis) { err.textContent = 'Bitte auch das Ende („bis“) eintragen.'; return; }
+      if (c.bis && c.pause >= (toMin(c.bis) - toMin(c.von) + 1440) % 1440) { err.textContent = 'Die Pause ist länger als die Arbeitszeit.'; return; }
+    } else { c.von = null; c.bis = null; c.pause = 0; }
+    if (!c.bis) c.bis = null;
+    if (opts.mode === 'request') run(opts.save(c, (document.getElementById('day-reason').value || '').trim()), 'Nachtrag an den Chef gesendet');
+    else run(opts.save(c), 'Gespeichert');
+  };
+}
+
+/* PIN-Feld mit Ziffernblock (Tablet und Chef-Dialoge). onPin(pin) → Promise<true | Fehlertext> */
+function pinPad(title, hint, len, onPin) {
+  var pin = '', locked = false;
+  var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'x', '0', '<'];
+  openDlg('<div class="stack"><h2>' + esc(title) + '</h2><p class="muted small">' + esc(hint) + '</p><div class="dots" id="pin-dots">' + new Array(len + 1).join('<i></i>') +
+    '</div><p class="err center" id="pin-err"></p><div class="pad">' + keys.map(function (k) {
+      return '<button class="btn" data-k="' + k + '"' + (k === 'x' ? ' aria-label="Abbrechen"' : k === '<' ? ' aria-label="Löschen"' : '') + '>' + (k === 'x' ? '✕' : k === '<' ? '⌫' : k) + '</button>';
+    }).join('') + '</div></div>');
+  function paint() { var d = dlg.querySelectorAll('#pin-dots i'); for (var i = 0; i < len; i++) d[i].className = i < pin.length ? 'on' : ''; }
+  function press(k) {
+    if (locked) return;
+    if (k === 'x') return closeDlg();
+    if (k === '<') pin = pin.slice(0, -1); else if (pin.length < len) pin += k;
+    paint();
+    if (pin.length === len) {
+      locked = true;
+      Promise.resolve(onPin(pin)).then(function (r) {
+        locked = false; if (r === true) return;
+        pin = ''; paint(); var er = document.getElementById('pin-err'); if (er) er.textContent = r;
+      });
+    }
+  }
+  dlg.onclick = function (ev) { var b = ev.target.closest('[data-k]'); if (b) press(b.getAttribute('data-k')); };
+  dlg.onkeydown = function (ev) { if (/^[0-9]$/.test(ev.key)) press(ev.key); else if (ev.key === 'Backspace') press('<'); };
+}
+
+/* ================================================================ Navigation */
+function go(view, extra) { st.view = view; if (extra) for (var k in extra) st[k] = extra[k]; render(); window.scrollTo(0, 0); }
+function thisMonth() { var n = new Date(); st.y = n.getFullYear(); st.m = n.getMonth() + 1; }
+function monthNav() {
+  return '<div class="month noprint"><button class="btn" data-act="prev" aria-label="Voriger Monat">‹</button><b>' + MON[st.m - 1] + ' ' + st.y +
+    '</b><button class="btn" data-act="next" aria-label="Nächster Monat">›</button></div><p class="printonly"><b>' + MON[st.m - 1] + ' ' + st.y + '</b></p>';
+}
+function shiftMonth(d) { var dt = new Date(st.y, st.m - 1 + d, 1); st.y = dt.getFullYear(); st.m = dt.getMonth() + 1; reload(); }
+function reload() {
+  if (st.view === 'emp') loadEmpMonth();
+  else if (st.view === 'chef') loadOverview();
+}
+function spinner() { return '<div class="spinner" role="status" aria-label="Lädt"></div>'; }
+
+function render() {
+  var v = st.view, h = '';
+  if (v === 'boot') h = spinner();
+  else if (v === 'setup') h = viewSetup();
+  else if (v === 'login') h = viewLogin();
+  else if (v === 'tablet') h = viewTablet();
+  else if (v === 'emp') h = viewEmp();
+  else if (v === 'chef-login') h = viewChefLogin();
+  else if (v === 'chef-wait') h = viewChefWait();
+  else if (v === 'chef') h = viewChef();
+  var hadSearch = document.activeElement && document.activeElement.id === 'search';
+  app.innerHTML = h;
+  var s = document.getElementById('search'); if (s && hadSearch) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+}
+
+/* ================================================================ Einrichtung fehlt */
+function viewSetup() {
+  return '<section class="panel card-login"><h1>Stundenliste</h1><p>Die App ist noch nicht mit der Datenbank verbunden.</p>' +
+    '<p class="muted small">In der Datei <code>config.js</code> fehlen die Supabase-Adresse und der öffentliche Schlüssel. Die Schritte stehen in <code>ANLEITUNG.md</code>.</p></section>';
+}
+
+/* ================================================================ Mitarbeiter-Anmeldung */
+function brand() { return '<div class="brand"><img src="icons/icon-192.png" alt=""><h1>Stundenliste</h1></div>'; }
+function viewLogin() {
+  var dev = LS.get('device');
+  if (dev) { setTimeout(function () { go('tablet'); }, 0); return spinner(); }
+  return '<section class="panel card-login"><form id="loginform" class="stack" novalidate>' + brand() +
+    '<p class="muted">Mit deinem Benutzernamen und deiner PIN anmelden.</p>' +
+    '<label class="lbl">Benutzername<input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="vorname.nachname" value="' + esc(LS.get('lastUser') || '') + '"></label>' +
+    '<label class="lbl">PIN (6 Ziffern)<input type="password" id="login-pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password"></label>' +
+    '<p class="err" id="login-err"></p>' +
+    '<button class="btn primary" id="login-ok">Anmelden</button>' +
+    '<p class="muted small">PIN vergessen? Der Chef kann dir eine neue geben.</p></form></section>' +
+    '<p class="center"><button class="btn quiet sm" data-act="chef-login">Anmeldung für Chefs</button></p>';
+}
+function empLogin(username, pin, device) {
+  return rpc('emp_login', { p_username: username, p_pin: pin, p_device: device || null }).then(function (r) {
+    if (!r.ok) return r.error;
+    st.emp = { token: r.token, name: r.name, username: r.username, tablet: !!device };
+    if (!device) { LS.set('empToken', r.token); LS.set('empName', r.name); LS.set('lastUser', r.username); }
+    closeDlg(); thisMonth(); go('emp'); loadEmpMonth(); armIdle();
+    return true;
+  }).catch(function (e) { return e.message; });
+}
+function empSignedOut(msg) {
+  if (st.emp && st.emp.token) rpc('emp_logout', { p_token: st.emp.token }).catch(function () {});
+  var wasTablet = st.emp && st.emp.tablet;
+  st.emp = null; st.month = null;
+  if (!wasTablet) { LS.set('empToken', null); LS.set('empName', null); }
+  closeDlg(); st.q = '';
+  go(LS.get('device') ? 'tablet' : 'login');
+  if (msg) toast(msg);
+}
+
+/* Betriebs-Tablet: Namenskacheln */
+function viewTablet() {
+  if (!st.tabletList) {
+    rpc('device_employees', { p_device: LS.get('device') }).then(function (list) { st.tabletList = list; if (st.view === 'tablet') render(); }).catch(handleErr);
+    return spinner();
+  }
+  var q = st.q.toLowerCase();
+  var list = st.tabletList.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0; });
+  return '<header class="top">' + brand() + '<button class="btn quiet sm" data-act="chef-login">Chef</button></header>' +
+    '<p class="muted">Namen antippen, PIN eingeben, Zeiten eintragen.</p>' +
+    '<input type="search" id="search" placeholder="Namen suchen" aria-label="Namen suchen" value="' + esc(st.q) + '" autocomplete="off">' +
+    (list.length ? '<div class="tiles">' + list.map(function (e) {
+      return '<button class="tile" data-login="' + esc(e.username) + '" data-name="' + esc(e.name) + '"><span class="ini">' + esc(initials(e.name)) + '</span><span>' + esc(e.name) + '</span></button>';
+    }).join('') + '</div>' : '<p class="muted center">Kein Name gefunden.</p>');
+}
+
+/* ================================================================ Mitarbeiter: Monatsblatt */
+function loadEmpMonth() {
+  st.month = null; render();
+  return rpc('emp_month', { p_token: st.emp.token, p_year: st.y, p_month: st.m }).then(function (d) {
+    st.month = d; if (st.view === 'emp') render();
+  }).catch(handleErr);
+}
+function mapBy(list, key) { var o = {}; (list || []).forEach(function (x) { o[x[key || 'date']] = x; }); return o; }
+function reqByDate(list) {
+  // je Tag der wichtigste Antrag: offen vor zuletzt entschieden
+  var o = {};
+  (list || []).forEach(function (r) {
+    var c = o[r.date];
+    if (!c || r.status === 'pending' || (c.status !== 'pending' && r.created_at > c.created_at)) o[r.date] = r;
+  });
+  return o;
+}
+var LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-label="gesperrt"><path fill="currentColor" d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm2 0h4V5a2 2 0 1 0-4 0v2Z"/></svg>';
+
+/* Monatstabelle. mode 'emp' (Sperre gilt) oder 'chef' (alles änderbar) */
+function sheetTable(entries, requests, mode, today, editable) {
+  var E = mapBy(entries), R = reqByDate(requests), H = holidays(st.y), ed = mapBy(editable || []);
+  var total = 0, days = 0, ks = 0, u = 0;
+  var h = '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Std.</th><th class="st noprint"><span class="printonly"></span></th></tr></thead><tbody>';
+  for (var d = 1; d <= daysIn(st.y, st.m); d++) {
+    var k = ymd(st.y, st.m, d), wd = dateObj(k).getDay(), x = E[k], r = R[k], cls = [];
+    if (H[k]) cls.push('hol'); else if (wd === 0) cls.push('sun');
+    if (k === today) cls.push('today');
+    var future = k > today, isEd = !!ed[k];
+    if (mode === 'emp') { if (future) cls.push('future'); else if (!isEd) cls.push('locked'); }
+    var tap = mode === 'chef' || !future;
+    h += '<tr class="' + cls.join(' ') + '"' + (tap ? ' data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. öffnen"' : '') + '>' +
+      '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
+    if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
+    else if (x.kind === 'w') {
+      var mins = minutesOf(x);
+      if (x.bis) { total += mins; days++; }
+      h += '<td class="f">' + x.von + '</td><td class="f">' + (x.bis || '<span class="chip open">offen</span>') + '</td><td class="f num">' + (x.pause ? x.pause + '′' : '–') + '</td><td class="num sum">' + (x.bis ? fmtH(mins) : '') + '</td>';
+    } else {
+      if (x.kind === 'ks') ks++; if (x.kind === 'u') u++;
+      h += '<td class="f" colspan="3"><span class="chip ' + x.kind + '">' + KIND[x.kind] + '</span></td><td class="num sum"></td>';
+    }
+    var stc = '';
+    if (r && r.status === 'pending') stc = '<span class="chip pending">Nachtrag offen</span>';
+    else if (r && r.status === 'rejected' && mode === 'emp') stc = '<span class="chip bad">abgelehnt</span>';
+    else if (mode === 'emp' && !future && !isEd) stc = LOCK_SVG;
+    h += '<td class="st noprint">' + stc + '</td></tr>';
+  }
+  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + days + ' Arbeitstage' + (ks ? ' · ' + ks + ' KS' : '') + (u ? ' · ' + u + ' Urlaub' : '') +
+    '</span></td><td class="num big">' + fmtH(total) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  return h;
+}
+
+function viewEmp() {
+  var d = st.month, tablet = st.emp.tablet;
+  var h = '<header class="top"><div class="who"><h1>' + esc(st.emp.name) + '</h1></div><div class="row">' +
+    (tablet ? '<button class="btn primary" data-act="emp-logout">Fertig</button>' : '<button class="btn sm" data-act="emp-menu" aria-label="Menü">Menü</button>') + '</div></header>';
+  if (!d) return h + spinner();
+  // Karten für die Tage, die gerade offen sind
+  var E = mapBy(d.entries);
+  if (d.editable.length && st.y === parts(d.today)[0] && st.m === parts(d.today)[1]) {
+    h += '<div class="today-cards">' + d.editable.slice().reverse().map(function (x) {
+      var e = E[x.date];
+      return '<button class="tcard" data-day="' + x.date + '"><span class="lab">' + (x.date === d.today ? 'Heute' : 'Gestern') + ' · ' + esc(fmtDay(x.date)) + '</span>' +
+        '<span class="val">' + (e ? esc(entryText(e)) : 'Noch nichts eingetragen') + '</span>' +
+        '<span class="sub">Änderbar bis ' + esc(fmtDeadline.format(new Date(x.until))) + ' Uhr</span></button>';
+    }).join('') + '</div>';
+  }
+  var pend = (d.requests || []).filter(function (r) { return r.status === 'pending'; }).length;
+  if (pend) h += '<div class="notice"><span>' + pend + (pend === 1 ? ' Nachtrag wartet' : ' Nachträge warten') + ' auf die Freigabe vom Chef.</span></div>';
+  h += '<div class="row between">' + monthNav() + '</div>';
+  h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable);
+  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
+  return h;
+}
+
+function empDay(date) {
+  var d = st.month, E = mapBy(d.entries), R = reqByDate(d.requests), ed = mapBy(d.editable);
+  var tok = st.emp.token;
+  if (date > d.today) { toast('Dieser Tag liegt in der Zukunft.'); return; }
+  if (ed[date]) {
+    dayDlg({ date: date, entry: E[date], mode: 'emp', until: ed[date].until, done: loadEmpMonth,
+      save: function (c) { return rpc('emp_save', { p_token: tok, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); } });
+  } else {
+    var r = R[date];
+    dayDlg({ date: date, entry: E[date], mode: 'request', request: r, done: loadEmpMonth,
+      save: function (c, note) { return rpc('emp_request', { p_token: tok, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause, p_note: note }); },
+      withdraw: function () { return rpc('emp_cancel_request', { p_token: tok, p_id: r.id }); } });
+  }
+}
+
+function empMenu() {
+  openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
+    '<button class="btn" data-d="pin">PIN ändern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
+    if (d === 'no') closeDlg();
+    else if (d === 'out') empSignedOut('Abgemeldet');
+    else if (d === 'pin') changePinDlg();
+  };
+}
+function changePinDlg() {
+  openDlg('<form class="stack" id="pinform"><h2>PIN ändern</h2>' +
+    '<label class="lbl">Alte PIN<input type="password" id="pin-old" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>' +
+    '<label class="lbl">Neue PIN (6 Ziffern)<input type="password" id="pin-new" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
+    '<label class="lbl">Neue PIN wiederholen<input type="password" id="pin-new2" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
+    '<p class="err" id="pin-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var f = document.getElementById('pinform'), err = document.getElementById('pin-err');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  f.onsubmit = function (ev) {
+    ev.preventDefault();
+    var o = document.getElementById('pin-old').value, n = document.getElementById('pin-new').value, n2 = document.getElementById('pin-new2').value;
+    if (!/^\d{6}$/.test(n)) { err.textContent = 'Die neue PIN muss genau 6 Ziffern haben.'; return; }
+    if (n !== n2) { err.textContent = 'Die neuen PINs sind verschieden.'; return; }
+    rpc('emp_change_pin', { p_token: st.emp.token, p_old: o, p_new: n }).then(function (r) {
+      if (!r.ok) { err.textContent = r.error; return; }
+      closeDlg(); toast('PIN geändert');
+    }).catch(function (x) { err.textContent = x.message; });
+  };
+}
+
+/* Tablet: nach kurzer Zeit ohne Eingabe abmelden */
+var idleT;
+function armIdle() {
+  clearTimeout(idleT);
+  if (st.emp && st.emp.tablet) idleT = setTimeout(function () { if (st.emp && st.emp.tablet) empSignedOut(); }, TABLET_IDLE_MS);
+  // Chef am Betriebs-Tablet: nach 5 Minuten ohne Eingabe abmelden
+  else if (st.chef && LS.get('device')) idleT = setTimeout(function () { if (st.chef && LS.get('device')) { closeDlg(); chefLogout(); } }, 5 * 60 * 1000);
+}
+['pointerdown', 'keydown', 'input'].forEach(function (n) { document.addEventListener(n, armIdle, true); });
+
+/* ================================================================ Chef: Anmeldung */
+function viewChefLogin() {
+  var mode = st.chefMode || 'in';
+  var t = { in: 'Anmeldung für Chefs', up: 'Chef-Konto anlegen', reset: 'Passwort zurücksetzen' }[mode];
+  return '<section class="panel card-login"><form id="cheflogin" class="stack" novalidate>' + brand() + '<h2>' + t + '</h2>' +
+    (mode === 'up' ? '<p class="muted small">Das erste Chef-Konto ist sofort aktiv. Jedes weitere muss ein bestehender Chef freigeben.</p>' : '') +
+    '<label class="lbl">E-Mail<input type="email" id="chef-email" autocomplete="email" autocapitalize="none" value="' + esc(LS.get('chefEmail') || '') + '"></label>' +
+    (mode !== 'reset' ? '<label class="lbl">Passwort' + (mode === 'up' ? ' (mindestens 8 Zeichen)' : '') + '<input type="password" id="chef-pw" autocomplete="' + (mode === 'up' ? 'new-password' : 'current-password') + '"></label>' : '') +
+    '<p class="err" id="chef-err"></p>' +
+    '<button class="btn primary">' + { in: 'Anmelden', up: 'Konto anlegen', reset: 'Link senden' }[mode] + '</button>' +
+    '<div class="row between small">' +
+      (mode !== 'in' ? '<button type="button" class="btn quiet sm" data-act="chefmode-in">Zur Anmeldung</button>' : '<button type="button" class="btn quiet sm" data-act="chefmode-up">Konto anlegen</button><button type="button" class="btn quiet sm" data-act="chefmode-reset">Passwort vergessen?</button>') +
+    '</div></form></section><p class="center"><button class="btn quiet sm" data-act="to-login">Zurück zur Mitarbeiter-Anmeldung</button></p>';
+}
+function chefLoginSubmit() {
+  var mode = st.chefMode || 'in', email = document.getElementById('chef-email').value.trim(), pwEl = document.getElementById('chef-pw'), pw = pwEl ? pwEl.value : '';
+  var err = document.getElementById('chef-err'), btn = document.querySelector('#cheflogin .primary');
+  if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Bitte eine gültige E-Mail eingeben.'; return; }
+  if (mode === 'up' && pw.length < 8) { err.textContent = 'Das Passwort muss mindestens 8 Zeichen haben.'; return; }
+  LS.set('chefEmail', email); btn.disabled = true; err.textContent = '';
+  var back = location.origin + location.pathname;
+  var p = mode === 'in' ? sb.auth.signInWithPassword({ email: email, password: pw })
+    : mode === 'up' ? sb.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: back } })
+    : sb.auth.resetPasswordForEmail(email, { redirectTo: back });
+  p.then(function (r) {
+    btn.disabled = false;
+    if (r.error) { err.textContent = errText(r.error); return; }
+    if (mode === 'reset') { toast('Falls es das Konto gibt, kommt gleich eine E-Mail mit einem Link.'); st.chefMode = 'in'; render(); return; }
+    if (mode === 'up' && !r.data.session) {
+      openDlg('<div class="stack"><h2>Fast geschafft</h2><p>Wir haben eine E-Mail an <b>' + esc(email) + '</b> geschickt. Bitte den Link darin anklicken und danach hier anmelden.</p><button class="btn primary" data-d="no">OK</button></div>');
+      dlg.onclick = function (ev) { if (ev.target.closest('[data-d]')) closeDlg(); };
+      st.chefMode = 'in'; render(); return;
+    }
+    chefEnter();
+  }, function (x) { btn.disabled = false; err.textContent = errText(x); });
+}
+function chefEnter() {
+  return rpc('chef_status').then(function (s) {
+    if (!s.signed_in) { go('chef-login'); return; }
+    st.chef = { email: s.email };
+    if (!s.approved) { go('chef-wait'); return; }
+    if (st.emp) { st.emp = null; }
+    thisMonth(); st.tab = st.tab || 'todo'; go('chef'); loadOverview(); armIdle();
+  }).catch(function (e) { toast(e.message); go('chef-login'); });
+}
+function viewChefWait() {
+  return '<section class="panel card-login stack">' + brand() + '<h2>Konto wartet auf Freigabe</h2><p>Das Chef-Konto <b>' + esc(st.chef && st.chef.email) + '</b> ist angelegt. Ein anderer Chef muss es noch freigeben (Einstellungen → Chefs).</p>' +
+    '<div class="row"><button class="btn primary grow" data-act="chef-recheck">Nochmal prüfen</button><button class="btn grow" data-act="chef-logout">Abmelden</button></div></section>';
+}
+function chefLogout() { sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
+
+/* ================================================================ Chef: Dashboard */
+function loadOverview() {
+  return rpc('chef_overview', { p_year: st.y, p_month: st.m }).then(function (d) {
+    st.ov = d; if (st.view === 'chef') render();
+  }).catch(function (e) { toast(e.message); });
+}
+function empById(id) { var l = st.ov ? st.ov.employees : []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+function empName(id) { var e = empById(id); return e ? e.name : '?'; }
+function sums(entries) {
+  var s = {};
+  entries.forEach(function (x) {
+    var o = s[x.employee_id] || (s[x.employee_id] = { min: 0, days: 0, ks: 0, u: 0, open: 0 });
+    if (x.kind === 'w') { if (x.bis) { o.min += minutesOf(x); o.days++; } else o.open++; }
+    else if (x.kind === 'ks') o.ks++; else if (x.kind === 'u') o.u++;
+  });
+  return s;
+}
+function todoCount(d) {
+  return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length +
+    d.chefs.filter(function (c) { return !c.approved; }).length;
+}
+function backupAge(d) {
+  if (!d.last_backup || !d.last_backup.at) return Infinity;
+  return (Date.now() - new Date(d.last_backup.at).getTime()) / 864e5;
+}
+
+function viewChef() {
+  var d = st.ov;
+  var h = '<header class="top noprint"><div class="who"><h1>' + (st.sheetEmp ? esc(empName(st.sheetEmp)) : 'Chef-Bereich') + '</h1></div>' +
+    '<div class="row"><button class="btn sm" data-act="refresh">Aktualisieren</button><button class="btn sm" data-act="chef-logout">Abmelden</button></div></header>';
+  if (!d) return h + spinner();
+  if (st.sheetEmp) return h + chefSheet();
+  var n = todoCount(d);
+  var tabs = [['todo', 'Zu erledigen', n], ['month', 'Monat'], ['people', 'Mitarbeiter'], ['settings', 'Einstellungen']];
+  h += '<nav class="tabs noprint" role="tablist">' + tabs.map(function (t) {
+    return '<button class="tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[2] ? ' <span class="badge">' + t[2] + '</span>' : '') + '</button>';
+  }).join('') + '</nav>';
+  if (backupAge(d) > 31) h += '<div class="notice noprint"><span>' + (d.last_backup ? 'Die letzte Sicherung ist über einen Monat alt.' : 'Es gibt noch keine Sicherung.') + '</span><button class="btn sm" data-act="backup">Jetzt sichern</button></div>';
+  if (st.tab === 'todo') h += chefTodo(d);
+  else if (st.tab === 'month') h += chefMonth(d);
+  else if (st.tab === 'people') h += chefPeople(d);
+  else h += chefSettings(d);
+  return h;
+}
+
+function chefTodo(d) {
+  var lockedEmps = d.employees.filter(function (e) { return e.locked; }), waitingChefs = d.chefs.filter(function (c) { return !c.approved; });
+  var h = '<div class="kpis"><div class="kpi' + (d.pending.length ? ' alert' : '') + '"><b>' + d.pending.length + '</b><span>Nachträge zur Freigabe</span></div>' +
+    '<div class="kpi' + (d.open_shifts.length ? ' alert' : '') + '"><b>' + d.open_shifts.length + '</b><span>Dienste ohne Ende</span></div>' +
+    '<div class="kpi"><b>' + d.employees.filter(function (e) { return e.active; }).length + '</b><span>aktive Mitarbeiter</span></div></div>';
+
+  h += '<section class="panel"><h2>Nachträge zur Freigabe</h2>';
+  if (!d.pending.length) h += '<p class="muted">Keine offenen Anträge.</p>';
+  else h += '<div>' + d.pending.map(function (r) {
+    var cur = r.current;
+    return '<div class="req"><div class="what"><b>' + esc(empName(r.employee_id)) + ' · ' + esc(fmtDayLong(r.date)) + '</b>' +
+      '<span class="cmp">' + (cur ? '<s>' + esc(entryText(cur)) + '</s> → ' : '') + '<b>' + esc(entryText(r)) + '</b></span>' +
+      (r.note ? '<span class="note">„' + esc(r.note) + '“</span>' : '') +
+      '<span class="small muted">beantragt am ' + esc(stamp(r.created_at)) + '</span></div>' +
+      '<div class="acts"><button class="btn sm danger" data-reject="' + r.id + '">Ablehnen</button><button class="btn sm primary" data-approve="' + r.id + '">Freigeben</button></div></div>';
+  }).join('') + '</div>';
+  h += '</section>';
+
+  h += '<section class="panel"><h2>Dienste ohne Ende</h2><p class="muted small">Beginn ist eingetragen, das Ende fehlt und der Tag ist schon gesperrt. Antippen zum Ergänzen.</p>';
+  if (!d.open_shifts.length) h += '<p class="muted">Alles vollständig.</p>';
+  else h += '<div class="list">' + d.open_shifts.map(function (o) {
+    return '<div><span class="name"><b>' + esc(empName(o.employee_id)) + '</b><small>' + esc(fmtDayLong(o.date)) + ' · Beginn ' + esc(o.von) + '</small></span>' +
+      '<button class="btn sm primary" data-fix="' + o.employee_id + '|' + o.date + '">Ende eintragen</button></div>';
+  }).join('') + '</div>';
+  h += '</section>';
+
+  if (lockedEmps.length) h += '<section class="panel"><h2>Gesperrte Konten</h2><p class="muted small">Zu viele falsche PINs. Mit einer neuen PIN ist das Konto sofort wieder offen.</p><div class="list">' +
+    lockedEmps.map(function (e) { return '<div><span class="name"><b>' + esc(e.name) + '</b></span><button class="btn sm" data-newpin="' + e.id + '">Neue PIN vergeben</button></div>'; }).join('') + '</div></section>';
+  if (waitingChefs.length) h += '<section class="panel"><h2>Neue Chef-Konten</h2><div class="list">' +
+    waitingChefs.map(function (c) { return '<div><span class="name"><b>' + esc(c.email) + '</b></span><button class="btn sm danger" data-chefdel="' + c.user_id + '">Ablehnen</button><button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button></div>'; }).join('') + '</div></section>';
+
+  if (d.recent_decisions.length) h += '<section class="panel"><h3>Zuletzt entschieden</h3><div class="list">' + d.recent_decisions.slice(0, 8).map(function (r) {
+    return '<div><span class="name">' + esc(empName(r.employee_id)) + ' · ' + esc(fmtDay(r.date)) + '<small>' + esc(entryText(r)) + ' · ' + esc(r.decided_by || '') + ', ' + esc(stamp(r.decided_at)) + '</small></span>' +
+      '<span class="chip ' + (r.status === 'approved' ? 'ok' : 'bad') + '">' + (r.status === 'approved' ? 'freigegeben' : 'abgelehnt') + '</span></div>';
+  }).join('') + '</div></section>';
+  return h;
+}
+
+function chefMonth(d) {
+  var S = sums(d.entries), tot = 0, q = st.q.toLowerCase();
+  var emps = d.employees.filter(function (e) { return (e.active || S[e.id]) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
+  var h = '<div class="row between">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">Stunden</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
+  if (!emps.length) h += '<tr><td colspan="6" class="muted">Keine Mitarbeiter.</td></tr>';
+  emps.forEach(function (e) {
+    var s = S[e.id] || { min: 0, days: 0, ks: 0, u: 0, open: 0 }; tot += s.min;
+    h += '<tr data-sheet="' + e.id + '" tabindex="0" role="button"><td><b>' + esc(e.name) + '</b>' + (s.open ? ' <span class="chip open">' + s.open + ' offen</span>' : '') + (!e.active ? ' <span class="chip">inaktiv</span>' : '') + '</td>' +
+      '<td class="num">' + s.days + '</td><td class="num">' + (s.ks || '–') + '</td><td class="num">' + (s.u || '–') + '</td><td class="num"><b>' + fmtH(s.min) + '</b></td>' +
+      '<td class="noprint small muted">' + (e.last_entry ? esc(fmtDay(e.last_entry)) : '–') + '</td></tr>';
+  });
+  h += '</tbody><tfoot><tr><td colspan="4">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '<p class="muted small noprint">Zeile antippen für die Tagesliste. Dort kann der Chef jeden Tag ändern, auch gesperrte.</p>';
+  h += '<div class="row noprint"><button class="btn primary" data-act="csv">Monat als Excel-Datei (CSV)</button><button class="btn" data-act="print">Drucken</button></div>';
+  return h;
+}
+
+function chefSheet() {
+  var d = st.ov, id = st.sheetEmp, e = empById(id);
+  var ents = d.entries.filter(function (x) { return x.employee_id === id; });
+  var reqs = d.pending.filter(function (r) { return r.employee_id === id; });
+  var h = '<div class="row between noprint"><button class="btn" data-act="sheet-back">‹ Zur Übersicht</button>' + monthNav() + '</div>';
+  h += '<p class="printonly"><b>' + esc(e ? e.name : '') + '</b></p>';
+  h += sheetTable(ents, reqs, 'chef', d.today, []);
+  h += '<div class="legend noprint"><span><i style="background:var(--holiday)"></i>Feiertag</span><span><span class="chip pending">Nachtrag offen</span> wartet auf Freigabe (Reiter „Zu erledigen“)</span></div>';
+  h += '<div class="row noprint"><button class="btn" data-act="print">Diese Liste drucken</button></div>';
+  h += '<div class="printonly sign" style="display:none"><span>Name: ' + esc(e ? e.name : '') + '</span><span>Unterschrift</span></div>';
+  return h;
+}
+function chefDay(empId, date) {
+  var E = mapBy(st.ov.entries.filter(function (x) { return x.employee_id === empId; }));
+  dayDlg({ date: date, entry: E[date], mode: 'chef', who: empName(empId), done: loadOverview,
+    save: function (c) { return rpc('chef_save_entry', { p_emp: empId, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); },
+    history: function () { return rpc('chef_history', { p_emp: empId, p_date: date }); } });
+}
+function fixOpenShift(empId, date) {
+  // Offener Dienst kann in einem anderen Monat liegen: Eintrag aus open_shifts nehmen
+  var o = st.ov.open_shifts.filter(function (x) { return x.employee_id === empId && x.date === date; })[0];
+  dayDlg({ date: date, entry: { kind: 'w', von: o.von, bis: null, pause: 0 }, mode: 'chef', who: empName(empId), done: loadOverview,
+    save: function (c) { return rpc('chef_save_entry', { p_emp: empId, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); },
+    history: function () { return rpc('chef_history', { p_emp: empId, p_date: date }); } });
+}
+function decide(id, approve) {
+  var r = st.ov.pending.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  openDlg('<form class="stack" id="decform"><h2>' + (approve ? 'Nachtrag freigeben' : 'Nachtrag ablehnen') + '</h2>' +
+    '<p><b>' + esc(empName(r.employee_id)) + '</b>, ' + esc(fmtDayLong(r.date)) + '<br>' + esc(entryText(r)) + '</p>' +
+    '<label class="lbl">Notiz an den Mitarbeiter (freiwillig)<textarea id="dec-note" maxlength="300"></textarea></label><p class="err" id="dec-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn grow ' + (approve ? 'primary' : 'danger') + '">' + (approve ? 'Freigeben' : 'Ablehnen') + '</button></div></form>');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('decform').onsubmit = function (ev) {
+    ev.preventDefault();
+    rpc('chef_decide', { p_id: id, p_approve: approve, p_note: document.getElementById('dec-note').value }).then(function (res) {
+      if (!res.ok) { document.getElementById('dec-err').textContent = res.error; return; }
+      closeDlg(); toast(approve ? 'Freigegeben' : 'Abgelehnt'); loadOverview();
+    }).catch(function (x) { document.getElementById('dec-err').textContent = x.message; });
+  };
+}
+
+/* Mitarbeiter verwalten */
+function suggestUser(name) {
+  return name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').slice(0, 40);
+}
+function randomPin() { var a = new Uint32Array(1); crypto.getRandomValues(a); return String(a[0] % 1000000).padStart(6, '0'); }
+function showCreds(name, user, pin) {
+  openDlg('<div class="stack"><h2>Zugangsdaten für ' + esc(name) + '</h2><div class="creds"><span>Benutzername</span><b>' + esc(user) + '</b><span>PIN</span><b>' + esc(pin) + '</b></div>' +
+    '<p class="small muted">Bitte jetzt aufschreiben und übergeben. Die PIN lässt sich später nicht mehr anzeigen, nur neu vergeben. Jeder kann seine PIN danach selbst ändern (Menü → PIN ändern).</p>' +
+    '<button class="btn primary" data-d="no">Erledigt</button></div>');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d]')) closeDlg(); };
+}
+function chefPeople(d) {
+  var q = st.q.toLowerCase();
+  var list = d.employees.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0 || e.username.indexOf(q) >= 0; });
+  return '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
+    '<div class="two"><label class="lbl">Vor- und Nachname<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
+    '<label class="lbl">Benutzername<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
+    '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Anlegen und PIN erzeugen</button></div></form></section>' +
+    '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
+    '<div class="list">' + (list.length ? list.map(function (e) {
+      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
+        '<button class="btn sm" data-ren="' + e.id + '">Umbenennen</button><button class="btn sm" data-newpin="' + e.id + '">Neue PIN</button>' +
+        (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</div>';
+    }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
+    '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
+}
+
+function chefSettings(d) {
+  var dev = LS.get('device');
+  return '<section class="panel"><h2>Sicherung</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
+    '<p class="small">Letzte Sicherung: <b>' + (d.last_backup ? esc(stamp(d.last_backup.at)) + ' · ' + esc(d.last_backup.by) : 'noch keine') + '</b></p>' +
+    '<div class="row"><button class="btn primary" data-act="backup">Sicherung herunterladen</button></div></section>' +
+    '<section class="panel"><h2>Betriebs-Tablets</h2><p class="muted small">Auf einem freigeschalteten Tablet sieht man alle Namen als Kacheln. Mitarbeiter-Anmeldungen dort enden nach kurzer Zeit automatisch.</p>' +
+    '<div class="list">' + (d.devices.length ? d.devices.map(function (x) {
+      return '<div><span class="name"><b>' + esc(x.name) + '</b><small>seit ' + esc(stamp(x.created_at)) + '</small></span><button class="btn sm danger" data-devdel="' + esc(x.id) + '">Entfernen</button></div>';
+    }).join('') : '<p class="muted">Noch kein Tablet freigeschaltet.</p>') + '</div>' +
+    '<div class="row">' + (dev ? '<span class="chip ok">Dieses Gerät ist ein Betriebs-Tablet</span><button class="btn sm" data-act="dev-forget">Auf diesem Gerät beenden</button>' : '<button class="btn" data-act="dev-add">Dieses Gerät als Betriebs-Tablet einrichten</button>') + '</div></section>' +
+    '<section class="panel"><h2>Chefs</h2><p class="muted small">Weitere Chefs legen unter „Anmeldung für Chefs → Konto anlegen“ selbst ein Konto an. Danach hier freigeben.</p><div class="list">' +
+    d.chefs.map(function (c) {
+      return '<div><span class="name"><b>' + esc(c.email) + '</b><small>' + (c.me ? 'du' : c.approved ? 'freigegeben' : 'wartet auf Freigabe') + '</small></span>' +
+        (c.me ? '' : (c.approved ? '' : '<button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button>') + '<button class="btn sm danger" data-chefdel="' + c.user_id + '">Entfernen</button>') + '</div>';
+    }).join('') + '</div></section>';
+}
+
+/* Exporte */
+function download(name, text, mime) {
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+}
+function exportCsv() {
+  var d = st.ov, S = sums(d.entries), H = holidays(st.y);
+  var rows = [['Mitarbeiter', 'Benutzername', 'Datum', 'Tag', 'Art', 'von', 'bis', 'Pause (min)', 'Stunden', 'Feiertag']];
+  var byEmp = {};
+  d.entries.forEach(function (x) { (byEmp[x.employee_id] = byEmp[x.employee_id] || []).push(x); });
+  d.employees.forEach(function (e) {
+    (byEmp[e.id] || []).forEach(function (x) {
+      var dt = dateObj(x.date);
+      rows.push([e.name, e.username, pad2(dt.getDate()) + '.' + pad2(dt.getMonth() + 1) + '.' + dt.getFullYear(), WD[dt.getDay()], KIND[x.kind],
+        x.von || '', x.bis || '', x.kind === 'w' ? x.pause : '', x.kind === 'w' && x.bis ? fmtH(minutesOf(x)) : '', H[x.date] || '']);
+    });
+  });
+  rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, '', '', '', 'Arbeitstage', 'KS', 'Urlaub', '', 'Stunden']);
+  d.employees.forEach(function (e) {
+    var s = S[e.id]; if (!s && !e.active) return; s = s || { min: 0, days: 0, ks: 0, u: 0 };
+    rows.push([e.name, e.username, '', '', s.days, s.ks, s.u, '', fmtH(s.min)]);
+  });
+  var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+  download('Stunden_' + st.y + '-' + pad2(st.m) + '.csv', '﻿' + csv, 'text/csv;charset=utf-8');
+  toast('Datei wird gespeichert');
+}
+function doBackup() {
+  rpc('chef_backup').then(function (b) {
+    var n = new Date();
+    download('Stundenliste_Sicherung_' + ymd(n.getFullYear(), n.getMonth() + 1, n.getDate()) + '.json', JSON.stringify(b, null, 1), 'application/json');
+    toast('Sicherung gespeichert'); loadOverview();
+  }).catch(function (e) { toast(e.message); });
+}
+function textDlg(title, label, value, cb) {
+  openDlg('<form class="stack" id="txtform"><h2>' + esc(title) + '</h2><label class="lbl">' + esc(label) + '<input type="text" id="txt-val" maxlength="60" value="' + esc(value) + '" autocomplete="off"></label><p class="err" id="txt-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var inp = document.getElementById('txt-val'); inp.focus(); inp.select();
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('txtform').onsubmit = function (ev) {
+    ev.preventDefault(); var v = inp.value.trim();
+    if (!v) { document.getElementById('txt-err').textContent = 'Bitte etwas eingeben.'; return; }
+    closeDlg(); cb(v);
+  };
+}
+function act(promise, okMsg) {
+  return promise.then(function (r) { if (r && r.ok === false) { toast(r.error); return; } if (okMsg) toast(okMsg); loadOverview(); }).catch(function (e) { toast(e.message); });
+}
+
+/* ================================================================ Ereignisse */
+app.addEventListener('click', function (ev) {
+  var t = ev.target.closest('[data-act],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel]');
+  if (!t) return;
+  var a = t.getAttribute('data-act'), v;
+  if (a) {
+    if (a === 'prev') shiftMonth(-1);
+    else if (a === 'next') shiftMonth(1);
+    else if (a === 'chef-login') { st.chefMode = 'in'; sb.auth.getSession().then(function (r) { if (r.data.session) chefEnter(); else go('chef-login'); }); }
+    else if (a === 'to-login') go(LS.get('device') ? 'tablet' : 'login');
+    else if (a.indexOf('chefmode-') === 0) { st.chefMode = a.slice(9); render(); }
+    else if (a === 'chef-logout') chefLogout();
+    else if (a === 'chef-recheck') chefEnter();
+    else if (a === 'emp-logout') empSignedOut();
+    else if (a === 'emp-menu') empMenu();
+    else if (a === 'refresh') { loadOverview().then(function () { toast('Aktualisiert'); }); }
+    else if (a === 'sheet-back') { st.sheetEmp = null; render(); }
+    else if (a === 'csv') exportCsv();
+    else if (a === 'print') window.print();
+    else if (a === 'backup') doBackup();
+    else if (a === 'dev-add') textDlg('Betriebs-Tablet einrichten', 'Name für dieses Gerät', 'Tablet', function (name) {
+      rpc('chef_register_device', { p_name: name }).then(function (r) { LS.set('device', r.token); st.tabletList = null; toast('Dieses Gerät ist jetzt ein Betriebs-Tablet'); loadOverview(); }).catch(function (e) { toast(e.message); });
+    });
+    else if (a === 'dev-forget') confirmDlg('Tablet-Modus beenden?', 'Dieses Gerät zeigt dann keine Namenskacheln mehr. Das Gerät bleibt in der Liste, bis du es entfernst.', 'Beenden', function () { LS.set('device', null); st.tabletList = null; render(); });
+    return;
+  }
+  if ((v = t.getAttribute('data-day'))) { if (st.view === 'emp') empDay(v); else if (st.view === 'chef' && st.sheetEmp) chefDay(st.sheetEmp, v); return; }
+  if ((v = t.getAttribute('data-login'))) {
+    var nm = t.getAttribute('data-name');
+    pinPad(nm, 'PIN eingeben', 6, function (pin) { return empLogin(v, pin, LS.get('device')); });
+    return;
+  }
+  if ((v = t.getAttribute('data-tab'))) { st.tab = v; st.q = ''; render(); return; }
+  if ((v = t.getAttribute('data-sheet'))) { st.sheetEmp = v; render(); window.scrollTo(0, 0); return; }
+  if ((v = t.getAttribute('data-approve'))) { decide(v, true); return; }
+  if ((v = t.getAttribute('data-reject'))) { decide(v, false); return; }
+  if ((v = t.getAttribute('data-fix'))) { var p = v.split('|'); fixOpenShift(p[0], p[1]); return; }
+  if ((v = t.getAttribute('data-newpin'))) {
+    var e = empById(v);
+    confirmDlg('Neue PIN für ' + e.name + '?', 'Die alte PIN gilt dann nicht mehr und alle Anmeldungen dieser Person werden beendet.', 'Neue PIN erzeugen', function () {
+      var pin = randomPin();
+      rpc('chef_set_pin', { p_id: v, p_pin: pin }).then(function (r) { if (!r.ok) { toast(r.error); return; } loadOverview(); showCreds(e.name, e.username, pin); }).catch(function (x) { toast(x.message); });
+    });
+    return;
+  }
+  if ((v = t.getAttribute('data-ren'))) { var e2 = empById(v); textDlg('Name ändern', 'Vor- und Nachname', e2.name, function (n) { act(rpc('chef_update_employee', { p_id: v, p_name: n, p_active: null }), 'Gespeichert'); }); return; }
+  if ((v = t.getAttribute('data-deact'))) { var e3 = empById(v); confirmDlg(e3.name + ' deaktivieren?', 'Die Person kann sich nicht mehr anmelden. Alle Stunden bleiben gespeichert.', 'Deaktivieren', function () { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: false }), 'Deaktiviert'); }, true); return; }
+  if ((v = t.getAttribute('data-react'))) { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: true }), 'Aktiviert'); return; }
+  if ((v = t.getAttribute('data-chefok'))) { act(rpc('chef_set_chef', { p_user: v, p_approved: true }), 'Chef freigegeben'); return; }
+  if ((v = t.getAttribute('data-chefdel'))) { confirmDlg('Chef-Zugang entfernen?', 'Diese Person kann den Chef-Bereich danach nicht mehr öffnen.', 'Entfernen', function () { act(rpc('chef_set_chef', { p_user: v, p_approved: false }), 'Entfernt'); }, true); return; }
+  if ((v = t.getAttribute('data-devdel'))) { confirmDlg('Tablet entfernen?', 'Auf diesem Gerät erscheinen dann keine Namenskacheln mehr.', 'Entfernen', function () { act(rpc('chef_remove_device', { p_id: v }), 'Tablet entfernt'); }, true); return; }
+});
+app.addEventListener('keydown', function (ev) {
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button]')) { ev.preventDefault(); ev.target.click(); }
+});
+app.addEventListener('input', function (ev) {
+  if (ev.target.id === 'search') { st.q = ev.target.value; render(); }
+  else if (ev.target.id === 'add-name') {
+    var u = document.getElementById('add-user');
+    if (!u.dataset.touched) u.value = suggestUser(ev.target.value);
+  } else if (ev.target.id === 'add-user') ev.target.dataset.touched = '1';
+});
+app.addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  var id = ev.target.id;
+  if (id === 'loginform') {
+    var u = document.getElementById('login-user').value.trim().toLowerCase(), p = document.getElementById('login-pin').value, err = document.getElementById('login-err'), b = document.getElementById('login-ok');
+    if (!u || !p) { err.textContent = 'Bitte Benutzername und PIN eingeben.'; return; }
+    b.disabled = true; err.textContent = '';
+    empLogin(u, p, null).then(function (r) { if (r !== true) { b.disabled = false; err.textContent = r; document.getElementById('login-pin').value = ''; } });
+  } else if (id === 'cheflogin') chefLoginSubmit();
+  else if (id === 'addemp') {
+    var name = document.getElementById('add-name').value.trim(), user = document.getElementById('add-user').value.trim().toLowerCase(), e = document.getElementById('add-err');
+    if (!name) { e.textContent = 'Bitte einen Namen eingeben.'; return; }
+    var pin = randomPin();
+    rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: pin }).then(function (r) {
+      if (!r.ok) { e.textContent = r.error; return; }
+      loadOverview(); showCreds(name, user, pin);
+    }).catch(function (x) { e.textContent = x.message; });
+  }
+});
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible' && !dlg.open) {
+    if (st.view === 'emp' && st.emp) loadEmpMonth();
+    else if (st.view === 'chef') loadOverview();
+  }
+});
+
+/* ================================================================ Start */
+function boot() {
+  render();
+  if (!CFG.supabaseUrl || !CFG.supabaseAnonKey || /DEIN|YOUR/.test(CFG.supabaseUrl + CFG.supabaseAnonKey) || !window.supabase) { go('setup'); return; }
+  sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+  sb.auth.onAuthStateChange(function (event) {
+    if (event === 'PASSWORD_RECOVERY') setTimeout(newPasswordDlg, 0);
+  });
+  sb.auth.getSession().then(function (r) {
+    // Auf dem Betriebs-Tablet bleibt kein Chef angemeldet
+    if (r.data.session && LS.get('device') && !/type=recovery/.test(location.hash)) { sb.auth.signOut(); go('tablet'); return; }
+    if (r.data.session && !/type=recovery/.test(location.hash)) { chefEnter(); return; }
+    var tok = LS.get('empToken');
+    if (tok && !LS.get('device')) {
+      st.emp = { token: tok, name: LS.get('empName') || '', username: LS.get('lastUser') || '', tablet: false };
+      thisMonth(); go('emp'); loadEmpMonth();
+    } else go(LS.get('device') ? 'tablet' : 'login');
+  });
+}
+function newPasswordDlg() {
+  openDlg('<form class="stack" id="npform"><h2>Neues Passwort festlegen</h2><label class="lbl">Neues Passwort (mindestens 8 Zeichen)<input type="password" id="np-pw" autocomplete="new-password"></label><p class="err" id="np-err"></p><button class="btn primary">Speichern</button></form>');
+  document.getElementById('npform').onsubmit = function (ev) {
+    ev.preventDefault(); var pw = document.getElementById('np-pw').value;
+    if (pw.length < 8) { document.getElementById('np-err').textContent = 'Mindestens 8 Zeichen.'; return; }
+    sb.auth.updateUser({ password: pw }).then(function (r) {
+      if (r.error) { document.getElementById('np-err').textContent = errText(r.error); return; }
+      closeDlg(); history.replaceState(null, '', location.pathname); toast('Passwort gespeichert'); chefEnter();
+    });
+  };
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+boot();
+})();
