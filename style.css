@@ -72,7 +72,7 @@ textarea { padding: 10px 12px; min-height: 80px; resize: vertical; }
 .brand-big h1 { font-size: 1.7rem; }
 .brand-big p { color: var(--muted); font-family: var(--display); letter-spacing: .08em; text-transform: uppercase; font-size: .8rem; }
 .logo-sm { height: 44px; width: auto; flex: none; }
-.card-login { border-top: 4px solid var(--brand-yellow); }
+.card-login { border-top: 4px solid var(--accent); }
 
 /* Kopfzeile */
 .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
@@ -204,7 +204,7 @@ dialog::backdrop { background: rgba(10, 16, 12, .55); }
 }
 
 /* Monatsabrechnung */
-.summary { margin-top: 14px; border-top: 4px solid var(--brand-yellow); }
+.summary { margin-top: 14px; border-top: 4px solid var(--accent); }
 .summary h2 { margin: 0; }
 .sumtab { width: 100%; border-collapse: collapse; }
 .sumtab th { text-align: left; font-weight: 500; }
