@@ -41,14 +41,14 @@ Die App besteht nur aus Dateien (`index.html`, `app.js`, `style.css`, `config.js
 ## 6. Erster Start
 
 1. App öffnen → **Anmeldung für Chefs → Konto anlegen**. Das erste Chef-Konto ist sofort aktiv und **Superadmin**.
-2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name und **Sozialversicherungsnummer**. Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
+2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name, **Sozialversicherungsnummer** und **Arbeitszyklus** (Arbeitstage und Stunden pro Woche, z. B. 5 Tage / 40 h). Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
 3. Weitere Chefs legen sich selbst ein Konto an. Der Superadmin gibt sie unter **Zu erledigen** oder **Einstellungen → Chefs** frei.
 
 ### Rollen
 
 | | Chef | Superadmin |
 |---|---|---|
-| Mitarbeiter anlegen, umbenennen, SV-Nummer korrigieren, Sperre aufheben, deaktivieren | ✓ | ✓ |
+| Mitarbeiter anlegen, bearbeiten (Name, Arbeitszyklus), SV-Nummer korrigieren, Sperre aufheben, deaktivieren | ✓ | ✓ |
 | Nachträge freigeben, Stunden korrigieren, Export, Sicherung, Tablets | ✓ | ✓ |
 | Chefs freischalten und entfernen | – | ✓ |
 | Andere zum Superadmin machen oder es ihnen entziehen | – | ✓ |
@@ -68,6 +68,16 @@ Am besten gibt es mindestens zwei Superadmins, damit bei Urlaub oder Krankheit j
 - Falsche PIN: nach 5 Fehlversuchen 15 Minuten Sperre, nach 10 bleibt das Konto gesperrt, bis ein Chef die Sperre aufhebt.
 - Chefs können in der Tagesliste jedes Mitarbeiters jeden Tag ändern. Jede Änderung steht im Änderungsverlauf.
 - Feiertage (Österreich) sind gelb hinterlegt.
+
+## Monatsabrechnung
+
+Unter jeder Stundenliste steht die Monatsabrechnung: gearbeitete Tage und Stunden, davon an Feiertagen gearbeitet (nur Feiertage mit eingetragenem Dienst), Krankenstand, Urlaub und die Gesamtsumme.
+
+- Für Krankenstand und Urlaub werden **Stunden pro Woche ÷ Arbeitstage pro Woche** gutgeschrieben (5 Tage / 40 h = 8 h pro Tag).
+- Pro Kalenderwoche (Montag bis Sonntag) zählen höchstens so viele Tage, wie die Person laut Zyklus arbeitet. Tage mit Dienst in dieser Woche zählen dabei mit. Wer bei 5 Tagen zwei Wochen durchgehend krank ist, bekommt also 2 × 5 Tage gerechnet, nicht 14.
+- Darüber hinausgehende Tage stehen mit „–“ in der Liste und werden nicht gerechnet.
+- Der Zyklus wird unter **Mitarbeiter → Bearbeiten** geändert. Die Änderung gilt für alle Monate, auch vergangene. Darum vor einer Änderung den abgeschlossenen Monat exportieren.
+- Im Reiter **Monat** und in der CSV-Datei stehen dieselben Summen für alle Mitarbeiter.
 
 ## Sicherung
 

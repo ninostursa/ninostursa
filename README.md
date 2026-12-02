@@ -5,6 +5,7 @@ Web-App zur Arbeitszeiterfassung. Ersetzt die Papierlisten: Mitarbeiter tragen a
 - Ein Tag ist bis zum Folgetag 10:00 Uhr (Wiener Zeit) offen, danach gesperrt. Für gesperrte Tage gibt es Nachtrag-Anträge, die ein Chef freigibt.
 - Chef-Dashboard: offene Nachträge, Dienste ohne Ende, gesperrte Konten, Monatsübersicht aller Mitarbeiter, CSV-Export für Excel, Drucken, Mitarbeiterverwaltung, Sicherung.
 - Schichten über Mitternacht, Krankenstand, Urlaub, frei. Österreichische Feiertage hervorgehoben.
+- Monatsabrechnung: gearbeitete Feiertage, Krankenstand und Urlaub mit Gutschrift laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).
 - Jede Änderung wird protokolliert.
 
 Einrichtung: siehe [ANLEITUNG.md](ANLEITUNG.md).

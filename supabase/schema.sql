@@ -27,6 +27,15 @@ create table if not exists employees (
   created_at      timestamptz not null default now()
 );
 
+-- Arbeitszyklus: an wie vielen Tagen pro Woche und wie viele Stunden pro Woche.
+-- Daraus ergeben sich die Stunden, die für einen Krankenstands- oder Urlaubstag gutgeschrieben werden.
+alter table employees add column if not exists days_per_week int;
+alter table employees add column if not exists hours_per_week numeric(5, 2);
+do $$ begin
+  alter table employees add constraint employees_workload_check
+    check ((days_per_week is null or days_per_week between 1 and 7) and (hours_per_week is null or hours_per_week between 1 and 80));
+exception when duplicate_object then null; end $$;
+
 create table if not exists sessions (
   token_hash  text primary key,
   employee_id uuid not null references employees(id) on delete cascade,
@@ -131,6 +140,10 @@ create or replace function is_editable(d date) returns boolean
 language sql stable as $$
   select d <= vienna_today() and now() < edit_deadline(d)
 $$;
+
+-- Montag der Woche von d bzw. Sonntag der Woche von d
+create or replace function week_start(d date) returns date language sql immutable as $$ select d - (extract(isodow from d)::int - 1) $$;
+create or replace function week_end(d date) returns date language sql immutable as $$ select d + (7 - extract(isodow from d)::int) $$;
 
 create or replace function work_minutes(von time, bis time, pause_min int) returns int
 language sql immutable as $$
@@ -316,12 +329,14 @@ begin
   t := (f + interval '1 month - 1 day')::date;
   return jsonb_build_object(
     'name', (select name from employees where id = me),
+    'days_per_week', (select days_per_week from employees where id = me),
+    'hours_per_week', (select hours_per_week from employees where id = me),
     'today', vienna_today(),
     'now', now(),
     'editable', (select coalesce(jsonb_agg(jsonb_build_object('date', d, 'until', edit_deadline(d)) order by d), '[]'::jsonb)
                    from (values (vienna_today() - 1), (vienna_today())) v(d) where is_editable(d)),
-    -- dazu immer gestern und heute, damit die offenen Tage auch am Monatswechsel stimmen
-    'entries', entries_json(me, least(f, vienna_today() - 1), greatest(t, vienna_today())),
+    -- ganze Wochen (für die Gutschrift-Regel) und immer gestern und heute (offene Tage am Monatswechsel)
+    'entries', entries_json(me, least(week_start(f), vienna_today() - 1), greatest(week_end(t), vienna_today())),
     'requests', (select coalesce(jsonb_agg(request_json(r) order by r.created_at), '[]'::jsonb) from requests r
                   where r.employee_id = me and r.status <> 'cancelled'
                     and (r.work_date between f and t or r.status = 'pending' or r.work_date >= vienna_today() - 1)));
@@ -426,9 +441,10 @@ begin
     'now', now(),
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'username', e.username,
                      'active', e.active, 'locked', e.locked_until is not null and e.locked_until > now(),
+                     'days_per_week', e.days_per_week, 'hours_per_week', e.hours_per_week,
                      'last_entry', (select max(work_date) from entries x where x.employee_id = e.id)) order by e.name), '[]'::jsonb)
                    from employees e),
-    'entries', entries_json(null, f, t),
+    'entries', entries_json(null, week_start(f), week_end(t)),
     'pending', (select coalesce(jsonb_agg(request_json(r) || jsonb_build_object(
                     'current', (select jsonb_build_object('kind', x.kind, 'von', to_char(x.von, 'HH24:MI'), 'bis', to_char(x.bis, 'HH24:MI'),
                                   'pause', x.pause_min, 'minutes', work_minutes(x.von, x.bis, x.pause_min))
@@ -486,11 +502,14 @@ end $$;
 
 -- Neuer Mitarbeiter. p_pin ist die Sozialversicherungsnummer (Leerzeichen sind erlaubt).
 -- Gespeichert wird nur ein bcrypt-Hash, nie die Nummer selbst.
-create or replace function chef_add_employee(p_name text, p_username text, p_pin text) returns jsonb
+drop function if exists chef_add_employee(text, text, text);
+create or replace function chef_add_employee(p_name text, p_username text, p_pin text, p_days int, p_hours numeric) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin);
 begin
   perform require_chef();
+  if p_days is null or p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Bitte die Arbeitstage pro Woche angeben (1 bis 7).'); end if;
+  if p_hours is null or p_hours not between 1 and 80 then return jsonb_build_object('ok', false, 'error', 'Bitte die Stunden pro Woche angeben (1 bis 80).'); end if;
   if length(trim(coalesce(p_name, ''))) = 0 then return jsonb_build_object('ok', false, 'error', 'Bitte einen Namen eingeben.'); end if;
   if u !~ '^[a-z0-9._-]{2,40}$' then
     return jsonb_build_object('ok', false, 'error', 'Der Benutzername darf nur Kleinbuchstaben, Ziffern, Punkt, Minus und _ enthalten.'); end if;
@@ -498,15 +517,21 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.'); end if;
   if exists (select 1 from employees where username = u) then
     return jsonb_build_object('ok', false, 'error', 'Diesen Benutzernamen gibt es schon.'); end if;
-  insert into employees(name, username, pin_hash) values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)));
+  insert into employees(name, username, pin_hash, days_per_week, hours_per_week)
+  values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)), p_days, p_hours);
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function chef_update_employee(p_id uuid, p_name text, p_active boolean) returns jsonb
+-- Name, Aktiv-Status und Arbeitszyklus ändern. null lässt den jeweiligen Wert, wie er ist.
+drop function if exists chef_update_employee(uuid, text, boolean);
+create or replace function chef_update_employee(p_id uuid, p_name text, p_active boolean, p_days int default null, p_hours numeric default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 begin
   perform require_chef();
-  update employees set name = coalesce(nullif(trim(p_name), ''), name), active = coalesce(p_active, active) where id = p_id;
+  if p_days is not null and p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Die Arbeitstage pro Woche müssen zwischen 1 und 7 liegen.'); end if;
+  if p_hours is not null and p_hours not between 1 and 80 then return jsonb_build_object('ok', false, 'error', 'Die Stunden pro Woche müssen zwischen 1 und 80 liegen.'); end if;
+  update employees set name = coalesce(nullif(trim(p_name), ''), name), active = coalesce(p_active, active),
+         days_per_week = coalesce(p_days, days_per_week), hours_per_week = coalesce(p_hours, hours_per_week) where id = p_id;
   if p_active = false then delete from sessions where employee_id = p_id; end if;
   return jsonb_build_object('ok', found);
 end $$;
@@ -591,7 +616,8 @@ begin
   perform require_chef();
   res := jsonb_build_object(
     'format', 'stundenliste-backup-1', 'created_at', now(),
-    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'username', username, 'active', active, 'created_at', created_at)), '[]'::jsonb) from employees),
+    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'username', username, 'active', active,
+                   'days_per_week', days_per_week, 'hours_per_week', hours_per_week, 'created_at', created_at)), '[]'::jsonb) from employees),
     'entries', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from entries x),
     'requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from requests r),
     'audit', (select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb) from audit a));
@@ -610,7 +636,7 @@ grant execute on function
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
-  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text), chef_update_employee(uuid, text, boolean),
+  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric), chef_update_employee(uuid, text, boolean, int, numeric),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup()
 to authenticated;

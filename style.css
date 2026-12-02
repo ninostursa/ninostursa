@@ -201,3 +201,13 @@ dialog::backdrop { background: rgba(10, 16, 12, .55); }
   .sign { display: flex !important; justify-content: space-between; margin-top: 36px; }
   .sign span { border-top: 1px solid #000; padding-top: 4px; width: 40%; font-size: 12px; }
 }
+
+/* Monatsabrechnung */
+.summary { margin-top: 14px; border-top: 4px solid var(--brand-yellow); }
+.summary h2 { margin: 0; }
+.sumtab { width: 100%; border-collapse: collapse; }
+.sumtab th { text-align: left; font-weight: 500; }
+.sumtab th, .sumtab td { padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.sumtab tfoot th, .sumtab tfoot td { border-bottom: 0; font-weight: 700; }
+td.credit { color: var(--muted); }
+@media print { .summary { break-inside: avoid; border: 1px solid #999; } }

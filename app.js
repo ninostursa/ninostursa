@@ -44,6 +44,58 @@ function minutesOf(e) {
   return Math.max(0, (toMin(e.bis) - toMin(e.von) + 1440) % 1440 - (e.pause || 0));
 }
 function fmtH(min) { return (min / 60).toLocaleString('de-AT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function isHoliday(k) { var y = +k.slice(0, 4); return (HOLS[y] || (HOLS[y] = holidays(y)))[k]; }
+var HOLS = {};
+/* Monatsabrechnung eines Mitarbeiters.
+   Krankenstand und Urlaub bekommen Stunden pro Woche / Tage pro Woche gutgeschrieben, aber je Kalenderwoche (Mo–So)
+   höchstens so viele Tage, wie laut Zyklus gearbeitet wird; Tage mit Dienst in dieser Woche zählen mit. */
+function calcMonth(entries, emp, y, m) {
+  var days = emp && emp.days_per_week, hours = emp && emp.hours_per_week;
+  var perDay = days && hours ? Math.round(hours * 60 / days) : 0;
+  var r = { perDay: perDay, noCycle: !perDay, credit: {}, workDays: 0, workMin: 0, open: 0, holDays: 0, holMin: 0,
+            ks: 0, ksMin: 0, u: 0, uMin: 0, over: 0, total: 0 };
+  var weeks = {};
+  entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
+    var dt = dateObj(x.date), mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - (dt.getDay() + 6) % 7);
+    var wk = ymd(mon.getFullYear(), mon.getMonth() + 1, mon.getDate());
+    (weeks[wk] = weeks[wk] || []).push(x);
+  });
+  var pre = ymd(y, m, 1).slice(0, 8);
+  Object.keys(weeks).forEach(function (wk) {
+    var list = weeks[wk], cap = (days || 0) - list.filter(function (x) { return x.kind === 'w'; }).length;
+    list.forEach(function (x) {
+      var inM = x.date.slice(0, 8) === pre;
+      if (x.kind === 'ks' || x.kind === 'u') {
+        var c = perDay && cap > 0 ? perDay : 0; if (c) cap--;
+        r.credit[x.date] = c;
+        if (!inM) return;
+        if (x.kind === 'ks') { r.ks++; r.ksMin += c; } else { r.u++; r.uMin += c; }
+        if (!c) r.over++;
+      } else if (x.kind === 'w' && inM) {
+        if (!x.bis) { r.open++; return; }
+        var mins = minutesOf(x); r.workDays++; r.workMin += mins;
+        if (isHoliday(x.date)) { r.holDays++; r.holMin += mins; }
+      }
+    });
+  });
+  r.total = r.workMin + r.ksMin + r.uMin;
+  return r;
+}
+function plural(v, one, many) { return v + ' ' + (v === 1 ? one : many); }
+function summaryPanel(c) {
+  function row(l, v, h) { return '<tr><th>' + l + '</th><td class="num">' + v + '</td><td class="num">' + (h == null ? '' : fmtH(h) + '\u00a0h') + '</td></tr>'; }
+  var h = '<section class="panel summary"><h2>Monatsabrechnung</h2><table class="sumtab"><tbody>' +
+    row('Gearbeitet', plural(c.workDays, 'Tag', 'Tage'), c.workMin) +
+    row('davon an Feiertagen', plural(c.holDays, 'Tag', 'Tage'), c.holMin) +
+    row('Krankenstand', plural(c.ks, 'Tag', 'Tage'), c.ksMin) +
+    row('Urlaub', plural(c.u, 'Tag', 'Tage'), c.uMin) +
+    '</tbody><tfoot><tr><th>Gesamt</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
+  if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
+  else h += '<p class="small muted">Krankenstand und Urlaub: ' + fmtH(c.perDay) + '\u00a0h pro Tag, höchstens so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.' +
+    (c.over ? ' ' + plural(c.over, 'Tag liegt', 'Tage liegen') + ' darüber und ' + (c.over === 1 ? 'wird' : 'werden') + ' nicht gerechnet.' : '') + '</p>';
+  if (c.open) h += '<p class="small err">' + plural(c.open, 'Dienst hat', 'Dienste haben') + ' noch kein Ende und ' + (c.open === 1 ? 'ist' : 'sind') + ' nicht eingerechnet.</p>';
+  return h + '</section>';
+}
 function fmtDay(s) { var d = dateObj(s); return WD[d.getDay()] + ' ' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '.'; }
 function fmtDayLong(s) { var d = dateObj(s); return WDL[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
 var fmtDeadline = new Intl.DateTimeFormat('de-AT', { weekday: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Vienna' });
@@ -334,9 +386,8 @@ function reqByDate(list) {
 var LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-label="gesperrt"><path fill="currentColor" d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm2 0h4V5a2 2 0 1 0-4 0v2Z"/></svg>';
 
 /* Monatstabelle. mode 'emp' (Sperre gilt) oder 'chef' (alles änderbar) */
-function sheetTable(entries, requests, mode, today, editable) {
+function sheetTable(entries, requests, mode, today, editable, c) {
   var E = mapBy(entries), R = reqByDate(requests), H = holidays(st.y), ed = mapBy(editable || []);
-  var total = 0, days = 0, ks = 0, u = 0;
   var h = '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Std.</th><th class="st noprint"><span class="printonly"></span></th></tr></thead><tbody>';
   for (var d = 1; d <= daysIn(st.y, st.m); d++) {
     var k = ymd(st.y, st.m, d), wd = dateObj(k).getDay(), x = E[k], r = R[k], cls = [];
@@ -350,11 +401,11 @@ function sheetTable(entries, requests, mode, today, editable) {
     if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
     else if (x.kind === 'w') {
       var mins = minutesOf(x);
-      if (x.bis) { total += mins; days++; }
       h += '<td class="f">' + x.von + '</td><td class="f">' + (x.bis || '<span class="chip open">offen</span>') + '</td><td class="f num">' + (x.pause ? x.pause + '′' : '–') + '</td><td class="num sum">' + (x.bis ? fmtH(mins) : '') + '</td>';
     } else {
-      if (x.kind === 'ks') ks++; if (x.kind === 'u') u++;
-      h += '<td class="f" colspan="3"><span class="chip ' + x.kind + '">' + KIND[x.kind] + '</span></td><td class="num sum"></td>';
+      var cr = c.credit[x.date];
+      h += '<td class="f" colspan="3"><span class="chip ' + x.kind + '">' + KIND[x.kind] + '</span></td><td class="num sum credit">' +
+        (x.kind === 'f' ? '' : cr ? fmtH(cr) : '<span title="über dem Wochen-Zyklus, wird nicht gerechnet">–</span>') + '</td>';
     }
     var stc = '';
     if (r && r.status === 'pending') stc = '<span class="chip pending">Nachtrag offen</span>';
@@ -362,9 +413,9 @@ function sheetTable(entries, requests, mode, today, editable) {
     else if (mode === 'emp' && !future && !isEd) stc = LOCK_SVG;
     h += '<td class="st noprint">' + stc + '</td></tr>';
   }
-  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + days + ' Arbeitstage' + (ks ? ' · ' + ks + ' KS' : '') + (u ? ' · ' + u + ' Urlaub' : '') +
-    '</span></td><td class="num big">' + fmtH(total) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
-  return h;
+  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KS' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') +
+    '</span></td><td class="num big">' + fmtH(c.total) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  return h + summaryPanel(c);
 }
 
 function viewEmp() {
@@ -385,8 +436,8 @@ function viewEmp() {
   var pend = (d.requests || []).filter(function (r) { return r.status === 'pending'; }).length;
   if (pend) h += '<div class="notice"><span>' + pend + (pend === 1 ? ' Nachtrag wartet' : ' Nachträge warten') + ' auf die Freigabe vom Chef.</span></div>';
   h += '<div class="row between">' + monthNav() + '</div>';
-  h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable);
-  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
+  h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable, calcMonth(d.entries, d, st.y, st.m));
+  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KS/Urlaub: gutgeschriebene Stunden, „–“ = über dem Wochen-Zyklus</span></div>';
   return h;
 }
 
@@ -483,15 +534,18 @@ function loadOverview() {
 }
 function empById(id) { var l = st.ov ? st.ov.employees : []; for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
 function empName(id) { var e = empById(id); return e ? e.name : '?'; }
-function sums(entries) {
-  var s = {};
-  entries.forEach(function (x) {
-    var o = s[x.employee_id] || (s[x.employee_id] = { min: 0, days: 0, ks: 0, u: 0, open: 0 });
-    if (x.kind === 'w') { if (x.bis) { o.min += minutesOf(x); o.days++; } else o.open++; }
-    else if (x.kind === 'ks') o.ks++; else if (x.kind === 'u') o.u++;
-  });
+function sums(d) {
+  var by = {}, s = {};
+  d.entries.forEach(function (x) { (by[x.employee_id] = by[x.employee_id] || []).push(x); });
+  d.employees.forEach(function (e) { if (by[e.id]) s[e.id] = calcMonth(by[e.id], e, st.y, st.m); });
   return s;
 }
+function hasMonth(c) { return c && (c.workDays || c.open || c.ks || c.u); }
+function cycleText(e) {
+  if (!e || !e.days_per_week || !e.hours_per_week) return 'Kein Arbeitszyklus hinterlegt';
+  return e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h pro Woche (' + fmtH(Math.round(e.hours_per_week * 60 / e.days_per_week)) + ' h pro Tag)';
+}
+function fmtNum(v) { return (+v).toLocaleString('de-AT', { maximumFractionDigits: 2 }); }
 function todoCount(d) {
   return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length +
     (d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }).length : 0);
@@ -559,18 +613,21 @@ function chefTodo(d) {
 }
 
 function chefMonth(d) {
-  var S = sums(d.entries), tot = 0, q = st.q.toLowerCase();
-  var emps = d.employees.filter(function (e) { return (e.active || S[e.id]) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
+  var S = sums(d), tot = 0, q = st.q.toLowerCase();
+  var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
   var h = '<div class="row between">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
-  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">Stunden</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
-  if (!emps.length) h += '<tr><td colspan="6" class="muted">Keine Mitarbeiter.</td></tr>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">Arbeits&shy;stunden</th><th class="num">Feiertage gearb.</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">Gesamt</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
+  if (!emps.length) h += '<tr><td colspan="8" class="muted">Keine Mitarbeiter.</td></tr>';
+  function dh(cnt, min) { return cnt ? cnt + ' <span class="small muted">(' + fmtH(min) + ')</span>' : '–'; }
   emps.forEach(function (e) {
-    var s = S[e.id] || { min: 0, days: 0, ks: 0, u: 0, open: 0 }; tot += s.min;
-    h += '<tr data-sheet="' + e.id + '" tabindex="0" role="button"><td><b>' + esc(e.name) + '</b>' + (s.open ? ' <span class="chip open">' + s.open + ' offen</span>' : '') + (!e.active ? ' <span class="chip">inaktiv</span>' : '') + '</td>' +
-      '<td class="num">' + s.days + '</td><td class="num">' + (s.ks || '–') + '</td><td class="num">' + (s.u || '–') + '</td><td class="num"><b>' + fmtH(s.min) + '</b></td>' +
+    var s = S[e.id] || calcMonth([], e, st.y, st.m); tot += s.total;
+    h += '<tr data-sheet="' + e.id + '" tabindex="0" role="button"><td><b>' + esc(e.name) + '</b>' + (s.open ? ' <span class="chip open">' + s.open + ' offen</span>' : '') + (!e.active ? ' <span class="chip">inaktiv</span>' : '') +
+      (s.noCycle && (s.ks || s.u) ? ' <span class="chip bad">kein Zyklus</span>' : '') + '</td>' +
+      '<td class="num">' + s.workDays + '</td><td class="num">' + fmtH(s.workMin) + '</td><td class="num">' + dh(s.holDays, s.holMin) + '</td><td class="num">' + dh(s.ks, s.ksMin) + '</td><td class="num">' + dh(s.u, s.uMin) + '</td><td class="num"><b>' + fmtH(s.total) + '</b></td>' +
       '<td class="noprint small muted">' + (e.last_entry ? esc(fmtDay(e.last_entry)) : '–') + '</td></tr>';
   });
-  h += '</tbody><tfoot><tr><td colspan="4">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '</tbody><tfoot><tr><td colspan="6">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '<p class="muted small noprint">In Klammern die Stunden. KS und Urlaub mit gutgeschriebenen Stunden laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).</p>';
   h += '<p class="muted small noprint">Zeile antippen für die Tagesliste. Dort kann der Chef jeden Tag ändern, auch gesperrte.</p>';
   h += '<div class="row noprint"><button class="btn primary" data-act="csv">Monat als Excel-Datei (CSV)</button><button class="btn" data-act="print">Drucken</button></div>';
   return h;
@@ -582,7 +639,8 @@ function chefSheet() {
   var reqs = d.pending.filter(function (r) { return r.employee_id === id; });
   var h = '<div class="row between noprint"><button class="btn" data-act="sheet-back">‹ Zur Übersicht</button>' + monthNav() + '</div>';
   h += '<p class="printonly"><b>' + esc(e ? e.name : '') + '</b></p>';
-  h += sheetTable(ents, reqs, 'chef', d.today, []);
+  h += '<p class="muted small">' + esc(cycleText(e)) + '</p>';
+  h += sheetTable(ents, reqs, 'chef', d.today, [], calcMonth(ents, e, st.y, st.m));
   h += '<div class="legend noprint"><span><i style="background:var(--holiday)"></i>Feiertag</span><span><span class="chip pending">Nachtrag offen</span> wartet auf Freigabe (Reiter „Zu erledigen“)</span></div>';
   h += '<div class="row noprint"><button class="btn" data-act="print">Diese Liste drucken</button></div>';
   h += '<div class="printonly sign" style="display:none"><span>Name: ' + esc(e ? e.name : '') + '</span><span>Unterschrift</span></div>';
@@ -631,6 +689,32 @@ function svnrOk(v) {
   return s % 11 !== 10 && s % 11 === +n.charAt(3);
 }
 var SVNR_ERR = 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.';
+function perDayText(days, hours) {
+  days = +days; hours = +String(hours).replace(',', '.');
+  if (!(days >= 1 && days <= 7) || !(hours >= 1 && hours <= 80)) return 'Tage 1 bis 7, Stunden 1 bis 80.';
+  return '= ' + fmtH(Math.round(hours * 60 / days)) + ' h pro Tag für Krankenstand und Urlaub';
+}
+function editEmpDlg(e) {
+  openDlg('<form class="stack" id="edform"><h2>' + esc(e.name) + ' bearbeiten</h2>' +
+    '<label class="lbl">Vor- und Nachname<input type="text" id="ed-name" maxlength="60" autocomplete="off" value="' + esc(e.name) + '"></label>' +
+    '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
+    '<label class="lbl">Stunden pro Woche<input type="number" id="ed-hours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (e.hours_per_week != null ? +e.hours_per_week : 40) + '"></label></div>' +
+    '<p class="small muted" id="ed-perday"></p><p class="small muted">Eine Änderung gilt für alle Monate, auch für bereits vergangene.</p><p class="err" id="ed-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var dd = document.getElementById('ed-days'), hh = document.getElementById('ed-hours'), pd = document.getElementById('ed-perday');
+  function upd() { pd.textContent = perDayText(dd.value, hh.value); } upd();
+  dd.oninput = hh.oninput = upd;
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('edform').onsubmit = function (ev) {
+    ev.preventDefault(); var er = document.getElementById('ed-err');
+    var nm = document.getElementById('ed-name').value.trim(), days = +dd.value, hours = +String(hh.value).replace(',', '.');
+    if (!nm) { er.textContent = 'Bitte einen Namen eingeben.'; return; }
+    if (!(days >= 1 && days <= 7) || !(hours >= 1 && hours <= 80)) { er.textContent = 'Arbeitstage 1 bis 7, Stunden pro Woche 1 bis 80.'; return; }
+    rpc('chef_update_employee', { p_id: e.id, p_name: nm, p_active: null, p_days: days, p_hours: hours }).then(function (r) {
+      if (!r.ok) { er.textContent = r.error || 'Fehler'; return; } closeDlg(); toast('Gespeichert'); loadOverview();
+    }).catch(function (x) { er.textContent = x.message; });
+  };
+}
 function showCreds(name, user) {
   openDlg('<div class="stack"><h2>' + esc(name) + ' ist angelegt</h2><div class="creds"><span>Benutzername</span><b>' + esc(user) + '</b><span>PIN</span><b>Sozialversicherungsnummer</b></div>' +
     '<p class="small muted">Bitte den Benutzernamen weitergeben. Die Sozialversicherungsnummer wird verschlüsselt gespeichert und ist nirgends mehr sichtbar.</p>' +
@@ -644,12 +728,16 @@ function chefPeople(d) {
     '<div class="two"><label class="lbl">Vor- und Nachname<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
     '<label class="lbl">Benutzername (wird vorgeschlagen)<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
     '<label class="lbl">Sozialversicherungsnummer (= PIN)<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
+    '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
+    '<label class="lbl">Stunden pro Woche<input type="number" id="add-hours" min="1" max="80" step="0.5" value="40" inputmode="decimal"></label></div>' +
+    '<p class="small muted" id="add-perday">' + perDayText(5, 40) + '</p>' +
     '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
     '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
     '<div class="list">' + (list.length ? list.map(function (e) {
-      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
+      var noC = !e.days_per_week || !e.hours_per_week;
+      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h')) + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
         (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
-        '<button class="btn sm" data-ren="' + e.id + '">Umbenennen</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
+        '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
         (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</div>';
     }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
     '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
@@ -687,21 +775,24 @@ function download(name, text, mime) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
 }
 function exportCsv() {
-  var d = st.ov, S = sums(d.entries), H = holidays(st.y);
+  var d = st.ov, S = sums(d), H = holidays(st.y), pre = ymd(st.y, st.m, 1).slice(0, 8);
   var rows = [['Mitarbeiter', 'Benutzername', 'Datum', 'Tag', 'Art', 'von', 'bis', 'Pause (min)', 'Stunden', 'Feiertag']];
   var byEmp = {};
-  d.entries.forEach(function (x) { (byEmp[x.employee_id] = byEmp[x.employee_id] || []).push(x); });
+  d.entries.forEach(function (x) { if (x.date.slice(0, 8) === pre) (byEmp[x.employee_id] = byEmp[x.employee_id] || []).push(x); });
   d.employees.forEach(function (e) {
-    (byEmp[e.id] || []).forEach(function (x) {
-      var dt = dateObj(x.date);
+    var cr = S[e.id] ? S[e.id].credit : {};
+    (byEmp[e.id] || []).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
+      var dt = dateObj(x.date), hrs = '';
+      if (x.kind === 'w' && x.bis) hrs = fmtH(minutesOf(x)); else if (x.kind === 'ks' || x.kind === 'u') hrs = fmtH(cr[x.date] || 0);
       rows.push([e.name, e.username, pad2(dt.getDate()) + '.' + pad2(dt.getMonth() + 1) + '.' + dt.getFullYear(), WD[dt.getDay()], KIND[x.kind],
-        x.von || '', x.bis || '', x.kind === 'w' ? x.pause : '', x.kind === 'w' && x.bis ? fmtH(minutesOf(x)) : '', H[x.date] || '']);
+        x.von || '', x.bis || '', x.kind === 'w' ? x.pause : '', hrs, H[x.date] || '']);
     });
   });
-  rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, '', '', '', 'Arbeitstage', 'KS', 'Urlaub', '', 'Stunden']);
+  rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, 'Arbeitszyklus', 'Arbeitstage', 'Arbeitsstunden', 'Feiertage gearbeitet', 'Feiertagsstunden',
+    'KS-Tage', 'KS-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'Gesamtstunden']);
   d.employees.forEach(function (e) {
-    var s = S[e.id]; if (!s && !e.active) return; s = s || { min: 0, days: 0, ks: 0, u: 0 };
-    rows.push([e.name, e.username, '', '', s.days, s.ks, s.u, '', fmtH(s.min)]);
+    var s = S[e.id]; if (!hasMonth(s) && !e.active) return; s = s || calcMonth([], e, st.y, st.m);
+    rows.push([e.name, cycleText(e), s.workDays, fmtH(s.workMin), s.holDays, fmtH(s.holMin), s.ks, fmtH(s.ksMin), s.u, fmtH(s.uMin), fmtH(s.total)]);
   });
   var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
   download('Stunden_' + st.y + '-' + pad2(st.m) + '.csv', '﻿' + csv, 'text/csv;charset=utf-8');
@@ -780,7 +871,7 @@ app.addEventListener('click', function (ev) {
     return;
   }
   if ((v = t.getAttribute('data-unlock'))) { act(rpc('chef_unlock', { p_id: v }), 'Sperre aufgehoben'); return; }
-  if ((v = t.getAttribute('data-ren'))) { var e2 = empById(v); textDlg('Name ändern', 'Vor- und Nachname', e2.name, function (n) { act(rpc('chef_update_employee', { p_id: v, p_name: n, p_active: null }), 'Gespeichert'); }); return; }
+  if ((v = t.getAttribute('data-ren'))) { editEmpDlg(empById(v)); return; }
   if ((v = t.getAttribute('data-deact'))) { var e3 = empById(v); confirmDlg(e3.name + ' deaktivieren?', 'Die Person kann sich nicht mehr anmelden. Alle Stunden bleiben gespeichert.', 'Deaktivieren', function () { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: false }), 'Deaktiviert'); }, true); return; }
   if ((v = t.getAttribute('data-react'))) { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: true }), 'Aktiviert'); return; }
   if ((v = t.getAttribute('data-chefok'))) { act(rpc('chef_set_chef', { p_user: v, p_approved: true }), 'Chef freigegeben'); return; }
@@ -802,6 +893,7 @@ app.addEventListener('input', function (ev) {
     var u = document.getElementById('add-user');
     if (!u.dataset.touched) u.value = suggestUser(ev.target.value);
   } else if (ev.target.id === 'add-user') ev.target.dataset.touched = '1';
+  else if (ev.target.id === 'add-days' || ev.target.id === 'add-hours') document.getElementById('add-perday').textContent = perDayText(document.getElementById('add-days').value, document.getElementById('add-hours').value);
 });
 app.addEventListener('submit', function (ev) {
   ev.preventDefault();
@@ -817,7 +909,9 @@ app.addEventListener('submit', function (ev) {
     var svnr = document.getElementById('add-svnr').value;
     if (!name) { e.textContent = 'Bitte einen Namen eingeben.'; return; }
     if (!svnrOk(svnr)) { e.textContent = SVNR_ERR; return; }
-    rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: svnrDigits(svnr) }).then(function (r) {
+    var days = +document.getElementById('add-days').value, hours = +String(document.getElementById('add-hours').value).replace(',', '.');
+    if (!(days >= 1 && days <= 7) || !(hours >= 1 && hours <= 80)) { e.textContent = 'Bitte Arbeitstage (1 bis 7) und Stunden pro Woche (1 bis 80) angeben.'; return; }
+    rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: svnrDigits(svnr), p_days: days, p_hours: hours }).then(function (r) {
       if (!r.ok) { e.textContent = r.error; return; }
       loadOverview(); showCreds(name, user);
     }).catch(function (x) { e.textContent = x.message; });
