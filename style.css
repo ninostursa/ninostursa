@@ -118,8 +118,9 @@ tfoot .big { font-family: var(--display); font-size: 1.2rem; }
 .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; border: 1px solid var(--line); }
 
 /* Chef */
-.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1.5px solid var(--line); }
-.tab { min-height: 46px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; margin-bottom: -1.5px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; overflow-y: hidden; border-bottom: 1.5px solid var(--line); scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { min-height: 46px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .tab[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); }
 .badge { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .75rem; font-weight: 700; }
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
