@@ -4,5 +4,5 @@
 // NIEMALS den "service_role"- oder "secret"-Schlüssel hier eintragen!
 window.STUNDENLISTE_CONFIG = {
   supabaseUrl: 'https://qhsykjhqmlvrodrqdfwi.supabase.co',
-  supabaseAnonKey: 'DEIN-ANON-KEY'
+  supabaseAnonKey: 'sb_publishable_mYf37MhiQDXQyLxvbaTPfA_PIjoZB2W'
 };
