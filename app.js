@@ -84,6 +84,7 @@ function errText(err) {
   var m = (err && (err.message || err.error_description || err.msg)) || String(err);
   if (/not_logged_in/.test(m)) return 'not_logged_in';
   if (/not_chef/.test(m)) return 'Dieses Konto ist kein freigeschalteter Chef.';
+  if (/not_admin/.test(m)) return 'Das darf nur ein Superadmin.';
   if (/unknown_device/.test(m)) return 'unknown_device';
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'Keine Verbindung zum Server. Bitte Internet prüfen und nochmal versuchen.';
   if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort ist falsch.';
@@ -268,12 +269,12 @@ function viewLogin() {
   var dev = LS.get('device');
   if (dev) { setTimeout(function () { go('tablet'); }, 0); return spinner(); }
   return '<section class="panel card-login"><form id="loginform" class="stack" novalidate>' + brand() +
-    '<p class="muted">Mit deinem Benutzernamen und deiner PIN anmelden.</p>' +
+    '<p class="muted">Mit deinem Benutzernamen und deiner PIN anmelden. Die PIN ist deine Sozialversicherungsnummer.</p>' +
     '<label class="lbl">Benutzername<input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="vorname.nachname" value="' + esc(LS.get('lastUser') || '') + '"></label>' +
-    '<label class="lbl">PIN (6 Ziffern)<input type="password" id="login-pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password"></label>' +
+    '<label class="lbl">PIN (Sozialversicherungsnummer, 10 Ziffern)<input type="password" id="login-pin" inputmode="numeric" maxlength="12" autocomplete="current-password"></label>' +
     '<p class="err" id="login-err"></p>' +
     '<button class="btn primary" id="login-ok">Anmelden</button>' +
-    '<p class="muted small">PIN vergessen? Der Chef kann dir eine neue geben.</p></form></section>' +
+    '<p class="muted small">Die Nummer steht auf deiner e-card. Klappt die Anmeldung nicht, frag den Chef.</p></form></section>' +
     '<p class="center"><button class="btn quiet sm" data-act="chef-login">Anmeldung für Chefs</button></p>';
 }
 function empLogin(username, pin, device) {
@@ -404,34 +405,13 @@ function empDay(date) {
 
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
-    '<button class="btn" data-d="pin">PIN ändern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
+    '<button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
     if (d === 'no') closeDlg();
     else if (d === 'out') empSignedOut('Abgemeldet');
-    else if (d === 'pin') changePinDlg();
   };
 }
-function changePinDlg() {
-  openDlg('<form class="stack" id="pinform"><h2>PIN ändern</h2>' +
-    '<label class="lbl">Alte PIN<input type="password" id="pin-old" inputmode="numeric" maxlength="6" autocomplete="current-password"></label>' +
-    '<label class="lbl">Neue PIN (6 Ziffern)<input type="password" id="pin-new" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
-    '<label class="lbl">Neue PIN wiederholen<input type="password" id="pin-new2" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>' +
-    '<p class="err" id="pin-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
-  var f = document.getElementById('pinform'), err = document.getElementById('pin-err');
-  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
-  f.onsubmit = function (ev) {
-    ev.preventDefault();
-    var o = document.getElementById('pin-old').value, n = document.getElementById('pin-new').value, n2 = document.getElementById('pin-new2').value;
-    if (!/^\d{6}$/.test(n)) { err.textContent = 'Die neue PIN muss genau 6 Ziffern haben.'; return; }
-    if (n !== n2) { err.textContent = 'Die neuen PINs sind verschieden.'; return; }
-    rpc('emp_change_pin', { p_token: st.emp.token, p_old: o, p_new: n }).then(function (r) {
-      if (!r.ok) { err.textContent = r.error; return; }
-      closeDlg(); toast('PIN geändert');
-    }).catch(function (x) { err.textContent = x.message; });
-  };
-}
-
 /* Tablet: nach kurzer Zeit ohne Eingabe abmelden */
 var idleT;
 function armIdle() {
@@ -447,7 +427,7 @@ function viewChefLogin() {
   var mode = st.chefMode || 'in';
   var t = { in: 'Anmeldung für Chefs', up: 'Chef-Konto anlegen', reset: 'Passwort zurücksetzen' }[mode];
   return '<section class="panel card-login"><form id="cheflogin" class="stack" novalidate>' + brand() + '<h2>' + t + '</h2>' +
-    (mode === 'up' ? '<p class="muted small">Das erste Chef-Konto ist sofort aktiv. Jedes weitere muss ein bestehender Chef freigeben.</p>' : '') +
+    (mode === 'up' ? '<p class="muted small">Das erste Chef-Konto ist sofort aktiv und wird Superadmin. Jedes weitere muss ein Superadmin freigeben.</p>' : '') +
     '<label class="lbl">E-Mail<input type="email" id="chef-email" autocomplete="email" autocapitalize="none" value="' + esc(LS.get('chefEmail') || '') + '"></label>' +
     (mode !== 'reset' ? '<label class="lbl">Passwort' + (mode === 'up' ? ' (mindestens 8 Zeichen)' : '') + '<input type="password" id="chef-pw" autocomplete="' + (mode === 'up' ? 'new-password' : 'current-password') + '"></label>' : '') +
     '<p class="err" id="chef-err"></p>' +
@@ -481,14 +461,14 @@ function chefLoginSubmit() {
 function chefEnter() {
   return rpc('chef_status').then(function (s) {
     if (!s.signed_in) { go('chef-login'); return; }
-    st.chef = { email: s.email };
+    st.chef = { email: s.email, admin: !!s.admin };
     if (!s.approved) { go('chef-wait'); return; }
     if (st.emp) { st.emp = null; }
     thisMonth(); st.tab = st.tab || 'todo'; go('chef'); loadOverview(); armIdle();
   }).catch(function (e) { toast(e.message); go('chef-login'); });
 }
 function viewChefWait() {
-  return '<section class="panel card-login stack">' + brand() + '<h2>Konto wartet auf Freigabe</h2><p>Das Chef-Konto <b>' + esc(st.chef && st.chef.email) + '</b> ist angelegt. Ein anderer Chef muss es noch freigeben (Einstellungen → Chefs).</p>' +
+  return '<section class="panel card-login stack">' + brand() + '<h2>Konto wartet auf Freigabe</h2><p>Das Chef-Konto <b>' + esc(st.chef && st.chef.email) + '</b> ist angelegt. Ein Superadmin muss es noch freigeben (Einstellungen → Chefs).</p>' +
     '<div class="row"><button class="btn primary grow" data-act="chef-recheck">Nochmal prüfen</button><button class="btn grow" data-act="chef-logout">Abmelden</button></div></section>';
 }
 function chefLogout() { sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
@@ -512,7 +492,7 @@ function sums(entries) {
 }
 function todoCount(d) {
   return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length +
-    d.chefs.filter(function (c) { return !c.approved; }).length;
+    (d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }).length : 0);
 }
 function backupAge(d) {
   if (!d.last_backup || !d.last_backup.at) return Infinity;
@@ -539,7 +519,7 @@ function viewChef() {
 }
 
 function chefTodo(d) {
-  var lockedEmps = d.employees.filter(function (e) { return e.locked; }), waitingChefs = d.chefs.filter(function (c) { return !c.approved; });
+  var lockedEmps = d.employees.filter(function (e) { return e.locked; }), waitingChefs = d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }) : [];
   var h = '<div class="kpis"><div class="kpi' + (d.pending.length ? ' alert' : '') + '"><b>' + d.pending.length + '</b><span>Nachträge zur Freigabe</span></div>' +
     '<div class="kpi' + (d.open_shifts.length ? ' alert' : '') + '"><b>' + d.open_shifts.length + '</b><span>Dienste ohne Ende</span></div>' +
     '<div class="kpi"><b>' + d.employees.filter(function (e) { return e.active; }).length + '</b><span>aktive Mitarbeiter</span></div></div>';
@@ -564,8 +544,8 @@ function chefTodo(d) {
   }).join('') + '</div>';
   h += '</section>';
 
-  if (lockedEmps.length) h += '<section class="panel"><h2>Gesperrte Konten</h2><p class="muted small">Zu viele falsche PINs. Mit einer neuen PIN ist das Konto sofort wieder offen.</p><div class="list">' +
-    lockedEmps.map(function (e) { return '<div><span class="name"><b>' + esc(e.name) + '</b></span><button class="btn sm" data-newpin="' + e.id + '">Neue PIN vergeben</button></div>'; }).join('') + '</div></section>';
+  if (lockedEmps.length) h += '<section class="panel"><h2>Gesperrte Konten</h2><p class="muted small">Zu viele falsche Anmeldeversuche. Wenn es wirklich die Person selbst war (z. B. vertippt), die Sperre aufheben. Sonst lieber nachfragen.</p><div class="list">' +
+    lockedEmps.map(function (e) { return '<div><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + '</small></span><button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button></div>'; }).join('') + '</div></section>';
   if (waitingChefs.length) h += '<section class="panel"><h2>Neue Chef-Konten</h2><div class="list">' +
     waitingChefs.map(function (c) { return '<div><span class="name"><b>' + esc(c.email) + '</b></span><button class="btn sm danger" data-chefdel="' + c.user_id + '">Ablehnen</button><button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button></div>'; }).join('') + '</div></section>';
 
@@ -640,10 +620,18 @@ function suggestUser(name) {
   return name.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '').slice(0, 40);
 }
-function randomPin() { var a = new Uint32Array(1); crypto.getRandomValues(a); return String(a[0] % 1000000).padStart(6, '0'); }
-function showCreds(name, user, pin) {
-  openDlg('<div class="stack"><h2>Zugangsdaten für ' + esc(name) + '</h2><div class="creds"><span>Benutzername</span><b>' + esc(user) + '</b><span>PIN</span><b>' + esc(pin) + '</b></div>' +
-    '<p class="small muted">Bitte jetzt aufschreiben und übergeben. Die PIN lässt sich später nicht mehr anzeigen, nur neu vergeben. Jeder kann seine PIN danach selbst ändern (Menü → PIN ändern).</p>' +
+// Österreichische Sozialversicherungsnummer: 10 Ziffern, die 4. ist die Prüfziffer.
+function svnrDigits(v) { return String(v || '').replace(/\D/g, ''); }
+function svnrOk(v) {
+  var n = svnrDigits(v), w = [3, 7, 9, 0, 5, 8, 4, 2, 1, 6], s = 0;
+  if (!/^\d{10}$/.test(n)) return false;
+  for (var i = 0; i < 10; i++) s += w[i] * +n.charAt(i);
+  return s % 11 !== 10 && s % 11 === +n.charAt(3);
+}
+var SVNR_ERR = 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.';
+function showCreds(name, user) {
+  openDlg('<div class="stack"><h2>' + esc(name) + ' ist angelegt</h2><div class="creds"><span>Benutzername</span><b>' + esc(user) + '</b><span>PIN</span><b>Sozialversicherungsnummer</b></div>' +
+    '<p class="small muted">Bitte den Benutzernamen weitergeben. Die Sozialversicherungsnummer wird verschlüsselt gespeichert und ist nirgends mehr sichtbar.</p>' +
     '<button class="btn primary" data-d="no">Erledigt</button></div>');
   dlg.onclick = function (ev) { if (ev.target.closest('[data-d]')) closeDlg(); };
 }
@@ -652,12 +640,14 @@ function chefPeople(d) {
   var list = d.employees.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0 || e.username.indexOf(q) >= 0; });
   return '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
     '<div class="two"><label class="lbl">Vor- und Nachname<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
-    '<label class="lbl">Benutzername<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
-    '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Anlegen und PIN erzeugen</button></div></form></section>' +
+    '<label class="lbl">Benutzername (wird vorgeschlagen)<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
+    '<label class="lbl">Sozialversicherungsnummer (= PIN)<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
+    '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
     '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
     '<div class="list">' + (list.length ? list.map(function (e) {
       return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
-        '<button class="btn sm" data-ren="' + e.id + '">Umbenennen</button><button class="btn sm" data-newpin="' + e.id + '">Neue PIN</button>' +
+        (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
+        '<button class="btn sm" data-ren="' + e.id + '">Umbenennen</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
         (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</div>';
     }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
     '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
@@ -673,10 +663,19 @@ function chefSettings(d) {
       return '<div><span class="name"><b>' + esc(x.name) + '</b><small>seit ' + esc(stamp(x.created_at)) + '</small></span><button class="btn sm danger" data-devdel="' + esc(x.id) + '">Entfernen</button></div>';
     }).join('') : '<p class="muted">Noch kein Tablet freigeschaltet.</p>') + '</div>' +
     '<div class="row">' + (dev ? '<span class="chip ok">Dieses Gerät ist ein Betriebs-Tablet</span><button class="btn sm" data-act="dev-forget">Auf diesem Gerät beenden</button>' : '<button class="btn" data-act="dev-add">Dieses Gerät als Betriebs-Tablet einrichten</button>') + '</div></section>' +
-    '<section class="panel"><h2>Chefs</h2><p class="muted small">Weitere Chefs legen unter „Anmeldung für Chefs → Konto anlegen“ selbst ein Konto an. Danach hier freigeben.</p><div class="list">' +
+    '<section class="panel"><h2>Chefs</h2><p class="muted small">Weitere Chefs legen unter „Anmeldung für Chefs → Konto anlegen“ selbst ein Konto an. ' +
+    (d.is_admin ? 'Danach hier freigeben. <b>Chefs</b> können alles außer Chefs verwalten. <b>Superadmins</b> können zusätzlich Chefs freischalten, entfernen und zum Superadmin machen.'
+                : 'Freischalten kann sie nur ein Superadmin.') + '</p><div class="list">' +
     d.chefs.map(function (c) {
-      return '<div><span class="name"><b>' + esc(c.email) + '</b><small>' + (c.me ? 'du' : c.approved ? 'freigegeben' : 'wartet auf Freigabe') + '</small></span>' +
-        (c.me ? '' : (c.approved ? '' : '<button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button>') + '<button class="btn sm danger" data-chefdel="' + c.user_id + '">Entfernen</button>') + '</div>';
+      var role = !c.approved ? 'wartet auf Freigabe' : c.role === 'admin' ? 'Superadmin' : 'Chef';
+      var btns = '';
+      if (d.is_admin && !c.me) {
+        if (!c.approved) btns += '<button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button>';
+        else if (c.role === 'admin') btns += '<button class="btn sm" data-role="' + c.user_id + '|chef">Superadmin entziehen</button>';
+        else btns += '<button class="btn sm" data-role="' + c.user_id + '|admin">Zum Superadmin machen</button>';
+        btns += '<button class="btn sm danger" data-chefdel="' + c.user_id + '">Entfernen</button>';
+      }
+      return '<div><span class="name"><b>' + esc(c.email) + '</b><small>' + role + (c.me ? ' · du' : '') + '</small></span>' + btns + '</div>';
     }).join('') + '</div></section>';
 }
 
@@ -730,7 +729,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel]');
+  var t = ev.target.closest('[data-act],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -757,7 +756,7 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-day'))) { if (st.view === 'emp') empDay(v); else if (st.view === 'chef' && st.sheetEmp) chefDay(st.sheetEmp, v); return; }
   if ((v = t.getAttribute('data-login'))) {
     var nm = t.getAttribute('data-name');
-    pinPad(nm, 'PIN eingeben', 6, function (pin) { return empLogin(v, pin, LS.get('device')); });
+    pinPad(nm, 'Sozialversicherungsnummer eingeben (10 Ziffern)', 10, function (pin) { return empLogin(v, pin, LS.get('device')); });
     return;
   }
   if ((v = t.getAttribute('data-tab'))) { st.tab = v; st.q = ''; render(); return; }
@@ -767,17 +766,29 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-fix'))) { var p = v.split('|'); fixOpenShift(p[0], p[1]); return; }
   if ((v = t.getAttribute('data-newpin'))) {
     var e = empById(v);
-    confirmDlg('Neue PIN für ' + e.name + '?', 'Die alte PIN gilt dann nicht mehr und alle Anmeldungen dieser Person werden beendet.', 'Neue PIN erzeugen', function () {
-      var pin = randomPin();
-      rpc('chef_set_pin', { p_id: v, p_pin: pin }).then(function (r) { if (!r.ok) { toast(r.error); return; } loadOverview(); showCreds(e.name, e.username, pin); }).catch(function (x) { toast(x.message); });
-    });
+    openDlg('<form class="stack" id="svform"><h2>SV-Nummer für ' + esc(e.name) + '</h2><p class="small muted">Nur nötig, wenn beim Anlegen ein Tippfehler passiert ist. Alle Anmeldungen dieser Person werden beendet.</p>' +
+      '<label class="lbl">Sozialversicherungsnummer<input type="text" id="sv-val" inputmode="numeric" maxlength="12" autocomplete="off"></label><p class="err" id="sv-err"></p>' +
+      '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+    dlg.onclick = function (ev2) { if (ev2.target.closest('[data-d=no]')) closeDlg(); };
+    document.getElementById('svform').onsubmit = function (ev2) {
+      ev2.preventDefault(); var val = document.getElementById('sv-val').value, er = document.getElementById('sv-err');
+      if (!svnrOk(val)) { er.textContent = SVNR_ERR; return; }
+      rpc('chef_set_pin', { p_id: v, p_pin: svnrDigits(val) }).then(function (r) { if (!r.ok) { er.textContent = r.error; return; } closeDlg(); toast('Gespeichert'); loadOverview(); }).catch(function (x) { er.textContent = x.message; });
+    };
     return;
   }
+  if ((v = t.getAttribute('data-unlock'))) { act(rpc('chef_unlock', { p_id: v }), 'Sperre aufgehoben'); return; }
   if ((v = t.getAttribute('data-ren'))) { var e2 = empById(v); textDlg('Name ändern', 'Vor- und Nachname', e2.name, function (n) { act(rpc('chef_update_employee', { p_id: v, p_name: n, p_active: null }), 'Gespeichert'); }); return; }
   if ((v = t.getAttribute('data-deact'))) { var e3 = empById(v); confirmDlg(e3.name + ' deaktivieren?', 'Die Person kann sich nicht mehr anmelden. Alle Stunden bleiben gespeichert.', 'Deaktivieren', function () { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: false }), 'Deaktiviert'); }, true); return; }
   if ((v = t.getAttribute('data-react'))) { act(rpc('chef_update_employee', { p_id: v, p_name: null, p_active: true }), 'Aktiviert'); return; }
   if ((v = t.getAttribute('data-chefok'))) { act(rpc('chef_set_chef', { p_user: v, p_approved: true }), 'Chef freigegeben'); return; }
   if ((v = t.getAttribute('data-chefdel'))) { confirmDlg('Chef-Zugang entfernen?', 'Diese Person kann den Chef-Bereich danach nicht mehr öffnen.', 'Entfernen', function () { act(rpc('chef_set_chef', { p_user: v, p_approved: false }), 'Entfernt'); }, true); return; }
+  if ((v = t.getAttribute('data-role'))) {
+    var rp = v.split('|');
+    if (rp[1] === 'admin') confirmDlg('Zum Superadmin machen?', 'Diese Person kann dann auch Chefs freischalten, entfernen und andere zum Superadmin machen.', 'Superadmin machen', function () { act(rpc('chef_set_role', { p_user: rp[0], p_role: 'admin' }), 'Ist jetzt Superadmin'); });
+    else act(rpc('chef_set_role', { p_user: rp[0], p_role: 'chef' }), 'Ist jetzt Chef');
+    return;
+  }
   if ((v = t.getAttribute('data-devdel'))) { confirmDlg('Tablet entfernen?', 'Auf diesem Gerät erscheinen dann keine Namenskacheln mehr.', 'Entfernen', function () { act(rpc('chef_remove_device', { p_id: v }), 'Tablet entfernt'); }, true); return; }
 });
 app.addEventListener('keydown', function (ev) {
@@ -801,11 +812,12 @@ app.addEventListener('submit', function (ev) {
   } else if (id === 'cheflogin') chefLoginSubmit();
   else if (id === 'addemp') {
     var name = document.getElementById('add-name').value.trim(), user = document.getElementById('add-user').value.trim().toLowerCase(), e = document.getElementById('add-err');
+    var svnr = document.getElementById('add-svnr').value;
     if (!name) { e.textContent = 'Bitte einen Namen eingeben.'; return; }
-    var pin = randomPin();
-    rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: pin }).then(function (r) {
+    if (!svnrOk(svnr)) { e.textContent = SVNR_ERR; return; }
+    rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: svnrDigits(svnr) }).then(function (r) {
       if (!r.ok) { e.textContent = r.error; return; }
-      loadOverview(); showCreds(name, user, pin);
+      loadOverview(); showCreds(name, user);
     }).catch(function (x) { e.textContent = x.message; });
   }
 });

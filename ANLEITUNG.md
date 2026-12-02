@@ -17,10 +17,11 @@ Einmalig etwa 20 Minuten. Danach läuft die App ohne laufende Kosten.
 1. Links **SQL Editor** öffnen → **New query**.
 2. Den ganzen Inhalt der Datei `supabase/schema.sql` hineinkopieren und auf **Run** klicken.
 3. Es muss „Success. No rows returned“ erscheinen.
+4. Nach einem Update der App einfach die neue `schema.sql` genauso noch einmal ausführen. Vorhandene Daten bleiben erhalten.
 
 ## 3. Anmeldung für Chefs einstellen
 
-1. **Authentication → Sign In / Providers → Email**: eingeschaltet lassen, „Confirm email“ eingeschaltet lassen.
+1. **Authentication → Sign In / Providers → Email**: eingeschaltet lassen, **„Confirm email“ ausschalten**, **Minimum password length** auf **8** setzen, speichern. (Der eingebaute Mailversand im Gratis-Tarif erreicht nur Mitglieder des Supabase-Teams. Die Bestätigung ist nicht nötig, weil jedes Chef-Konto ohnehin vom Superadmin freigeschaltet wird.)
 2. **Authentication → URL Configuration**: Bei *Site URL* die Adresse der App eintragen (bekommst du in Schritt 5) und speichern. Dorthin führen die Links in den Bestätigungs- und Passwort-E-Mails.
 
 ## 4. Zwei Angaben für die App
@@ -39,20 +40,32 @@ Die App besteht nur aus Dateien (`index.html`, `app.js`, `style.css`, `config.js
 
 ## 6. Erster Start
 
-1. App öffnen → **Anmeldung für Chefs → Konto anlegen**. Das erste Chef-Konto ist sofort aktiv. E-Mail bestätigen, dann anmelden.
-2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen. Die App erzeugt Benutzername und PIN. Bitte notieren und übergeben, die PIN ist danach nicht mehr sichtbar.
-3. Weitere Chefs legen sich selbst ein Konto an. Du gibst sie danach unter **Zu erledigen** oder **Einstellungen → Chefs** frei.
+1. App öffnen → **Anmeldung für Chefs → Konto anlegen**. Das erste Chef-Konto ist sofort aktiv und **Superadmin**.
+2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name und **Sozialversicherungsnummer**. Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
+3. Weitere Chefs legen sich selbst ein Konto an. Der Superadmin gibt sie unter **Zu erledigen** oder **Einstellungen → Chefs** frei.
+
+### Rollen
+
+| | Chef | Superadmin |
+|---|---|---|
+| Mitarbeiter anlegen, umbenennen, SV-Nummer korrigieren, Sperre aufheben, deaktivieren | ✓ | ✓ |
+| Nachträge freigeben, Stunden korrigieren, Export, Sicherung, Tablets | ✓ | ✓ |
+| Chefs freischalten und entfernen | – | ✓ |
+| Andere zum Superadmin machen oder es ihnen entziehen | – | ✓ |
+
+Am besten gibt es mindestens zwei Superadmins, damit bei Urlaub oder Krankheit jemand neue Chefs freischalten kann.
 
 ## 7. Handy und Tablet
 
-- **Handy der Mitarbeiter**: Adresse öffnen, mit Benutzername und PIN anmelden. Über „Zum Home-Bildschirm“ (iPhone: Teilen-Symbol, Android: Menü ⋮) wird daraus ein App-Symbol. Die Anmeldung bleibt gespeichert.
+- **Handy der Mitarbeiter**: Adresse öffnen, mit Benutzername und PIN (= Sozialversicherungsnummer) anmelden. Über „Zum Home-Bildschirm“ (iPhone: Teilen-Symbol, Android: Menü ⋮) wird daraus ein App-Symbol. Die Anmeldung bleibt gespeichert.
 - **Betriebs-Tablet**: Adresse öffnen → als Chef anmelden → **Einstellungen → Dieses Gerät als Betriebs-Tablet einrichten** → abmelden. Danach zeigt das Tablet alle Namen als Kacheln. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe automatisch abgemeldet, ein Chef nach 5 Minuten.
 
 ## Regeln im Alltag
 
 - Ein Tag kann bis zum **Folgetag 10:00 Uhr** eingetragen und geändert werden. Ein Dienst von 16:00 bis 02:00 zählt zum Tag, an dem er beginnt.
 - Danach ist der Tag gesperrt. Der Mitarbeiter tippt den Tag an und schickt einen **Nachtrag** mit Begründung. Der Chef gibt ihn unter **Zu erledigen** frei oder lehnt ihn ab.
-- Unter **Zu erledigen** stehen außerdem Dienste ohne Ende (Beginn eingetragen, Ende fehlt, Tag schon gesperrt), gesperrte Konten (5 falsche PINs) und neue Chef-Konten.
+- Unter **Zu erledigen** stehen außerdem Dienste ohne Ende (Beginn eingetragen, Ende fehlt, Tag schon gesperrt), gesperrte Konten und neue Chef-Konten.
+- Falsche PIN: nach 5 Fehlversuchen 15 Minuten Sperre, nach 10 bleibt das Konto gesperrt, bis ein Chef die Sperre aufhebt.
 - Chefs können in der Tagesliste jedes Mitarbeiters jeden Tag ändern. Jede Änderung steht im Änderungsverlauf.
 - Feiertage (Österreich) sind gelb hinterlegt.
 
@@ -63,5 +76,5 @@ Im Chef-Bereich unter **Einstellungen → Sicherung herunterladen**, mindestens 
 ## Gut zu wissen
 
 - Gratis-Projekte bei Supabase werden nach einer Woche ohne jeden Zugriff pausiert. Im normalen Betrieb passiert das nicht. Nach einem langen Betriebsurlaub im Supabase-Dashboard auf „Restore“ klicken.
-- PIN vergessen: Der Chef vergibt unter **Mitarbeiter → Neue PIN** eine neue.
+- Tippfehler bei der SV-Nummer beim Anlegen: unter **Mitarbeiter → SV-Nummer ändern** neu eintragen.
 - Mitarbeiter ausgeschieden: **Deaktivieren**, nicht löschen. Die Stunden müssen aufbewahrt werden.

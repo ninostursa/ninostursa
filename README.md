@@ -19,4 +19,4 @@ Einrichtung: siehe [ANLEITUNG.md](ANLEITUNG.md).
 | `sw.js`, `manifest.webmanifest`, `icons/` | Installierbar als App auf dem Startbildschirm |
 | `vendor/supabase.js` | supabase-js 2.45.4 (MIT), lokal mitgeliefert |
 
-Mitarbeiter greifen nie direkt auf Tabellen zu, sondern nur über die Funktionen `emp_*` mit einem Sitzungs-Token (Anmeldung mit Benutzername und 6-stelliger PIN, 15 Minuten Sperre nach 5 Fehlversuchen). Chefs melden sich über Supabase Auth an. Alle Prüfungen, auch die 10-Uhr-Sperre, passieren in der Datenbank.
+Mitarbeiter greifen nie direkt auf Tabellen zu, sondern nur über die Funktionen `emp_*` mit einem Sitzungs-Token (Anmeldung mit Benutzername und Sozialversicherungsnummer als PIN, nur als bcrypt-Hash gespeichert; 15 Minuten Sperre nach 5 Fehlversuchen, dauerhafte Sperre bis zur Freigabe durch einen Chef nach 10). Chefs melden sich über Supabase Auth an. Alle Prüfungen, auch die 10-Uhr-Sperre, passieren in der Datenbank.

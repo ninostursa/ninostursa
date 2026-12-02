@@ -2,12 +2,14 @@
 -- Einmal komplett im Supabase SQL Editor ausführen (Projekt → SQL Editor → New query → Run).
 --
 -- Grundregeln
---  * Mitarbeiter melden sich mit Benutzername + 6-stelliger PIN an. Alles, was sie tun,
+--  * Mitarbeiter melden sich mit Benutzername + PIN an. Die PIN ist ihre Sozialversicherungsnummer. Alles, was sie tun,
 --    läuft über die Funktionen emp_* weiter unten; direkt auf Tabellen kommen sie nie.
 --  * Ein Tag ist für Mitarbeiter bis zum Folgetag 10:00 (Wiener Zeit) offen, danach gesperrt.
 --    Für gesperrte Tage stellen sie einen Nachtrag-Antrag, den ein Chef freigibt oder ablehnt.
 --  * Chefs melden sich mit E-Mail + Passwort an (Supabase Auth). Das erste Chef-Konto
---    wird automatisch freigeschaltet, jedes weitere muss ein Chef freigeben.
+--    wird automatisch freigeschaltet und ist Superadmin. Nur ein Superadmin kann weitere
+--    Chefs freischalten, entfernen oder zum Superadmin machen.
+--  * Die Datei kann gefahrlos erneut ausgeführt werden (z. B. nach einem Update).
 --  * Jede Änderung an Einträgen wird im Protokoll (audit) festgehalten.
 
 create extension if not exists pgcrypto with schema extensions;
@@ -87,6 +89,14 @@ create table if not exists chefs (
   approved   boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table chefs add column if not exists role text not null default 'chef';
+do $$ begin
+  alter table chefs add constraint chefs_role_check check (role in ('admin', 'chef'));
+exception when duplicate_object then null; end $$;
+-- Gibt es noch keinen Superadmin, wird der älteste freigeschaltete Chef einer.
+update chefs set role = 'admin'
+ where user_id = (select user_id from chefs where approved order by created_at limit 1)
+   and not exists (select 1 from chefs where role = 'admin' and approved);
 
 create table if not exists settings (
   key   text primary key,
@@ -128,6 +138,19 @@ language sql immutable as $$
     else greatest(0, ((extract(epoch from bis - von)::int / 60 + 1440) % 1440) - coalesce(pause_min, 0)) end
 $$;
 
+-- Österreichische Sozialversicherungsnummer: 10 Ziffern, 4. Ziffer ist die Prüfziffer.
+create or replace function svnr_ok(p text) returns boolean
+language plpgsql immutable as $$
+declare w int[] := array[3, 7, 9, 0, 5, 8, 4, 2, 1, 6]; s int := 0; i int;
+begin
+  if coalesce(p, '') !~ '^[0-9]{10}$' then return false; end if;
+  for i in 1..10 loop s := s + w[i] * substr(p, i, 1)::int; end loop;
+  return s % 11 <> 10 and s % 11 = substr(p, 4, 1)::int;
+end $$;
+
+create or replace function digits_only(p text) returns text
+language sql immutable as $$ select regexp_replace(coalesce(p, ''), '[^0-9]', '', 'g') $$;
+
 create or replace function hash_token(t text) returns text
 language sql immutable set search_path = public, extensions, pg_temp as $$
   select encode(digest(t, 'sha256'), 'hex')
@@ -153,6 +176,17 @@ create or replace function is_chef() returns boolean
 language sql stable security definer set search_path = public, extensions, pg_temp as $$
   select exists (select 1 from chefs where user_id = auth.uid() and approved)
 $$;
+
+create or replace function is_admin() returns boolean
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select exists (select 1 from chefs where user_id = auth.uid() and approved and role = 'admin')
+$$;
+
+create or replace function require_admin() returns void
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+begin
+  if not is_admin() then raise exception 'not_admin' using errcode = 'P0001'; end if;
+end $$;
 
 create or replace function require_chef() returns void
 language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
@@ -232,7 +266,8 @@ begin
             from employees where active);
 end $$;
 
--- Anmeldung. Nach 5 falschen PINs ist das Konto 15 Minuten gesperrt.
+-- Anmeldung mit Benutzername und PIN (= Sozialversicherungsnummer).
+-- Nach 5 falschen Versuchen 15 Minuten Sperre, nach 10 gesperrt bis ein Chef freigibt.
 create or replace function emp_login(p_username text, p_pin text, p_device text default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare e employees; tok text; tablet boolean;
@@ -242,16 +277,21 @@ begin
     perform pg_sleep(0.5);
     return jsonb_build_object('ok', false, 'error', 'Benutzername oder PIN ist falsch.');
   end if;
+  if e.locked_until = 'infinity' then
+    return jsonb_build_object('ok', false, 'error', 'Das Konto ist wegen zu vieler falscher Versuche gesperrt. Bitte den Chef bitten, es freizugeben.');
+  end if;
   if e.locked_until is not null and e.locked_until > now() then
     return jsonb_build_object('ok', false, 'error',
       'Zu viele falsche Versuche. Bitte um ' || to_char(e.locked_until at time zone 'Europe/Vienna', 'HH24:MI') || ' Uhr wieder versuchen oder den Chef fragen.');
   end if;
-  if e.pin_hash <> crypt(coalesce(p_pin, ''), e.pin_hash) then
+  if e.pin_hash <> crypt(digits_only(p_pin), e.pin_hash) then
     update employees set failed_attempts = failed_attempts + 1,
-           locked_until = case when failed_attempts + 1 >= 5 then now() + interval '15 minutes' end
+           locked_until = case when failed_attempts + 1 >= 10 then 'infinity'::timestamptz
+                               when failed_attempts + 1 >= 5 then now() + interval '15 minutes' end
      where id = e.id;
     return jsonb_build_object('ok', false, 'error',
-      case when e.failed_attempts + 1 >= 5 then 'Zu viele falsche Versuche. Das Konto ist 15 Minuten gesperrt.'
+      case when e.failed_attempts + 1 >= 10 then 'Das Konto ist jetzt gesperrt. Bitte den Chef bitten, es freizugeben.'
+           when e.failed_attempts + 1 >= 5 then 'Zu viele falsche Versuche. Das Konto ist 15 Minuten gesperrt.'
            else 'Benutzername oder PIN ist falsch.' end);
   end if;
   update employees set failed_attempts = 0, locked_until = null where id = e.id;
@@ -341,26 +381,20 @@ begin
   return jsonb_build_object('ok', found);
 end $$;
 
-create or replace function emp_change_pin(p_token text, p_old text, p_new text) returns jsonb
-language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare me uuid := session_employee(p_token); h text;
-begin
-  select pin_hash into h from employees where id = me;
-  if h <> crypt(coalesce(p_old, ''), h) then return jsonb_build_object('ok', false, 'error', 'Die alte PIN stimmt nicht.'); end if;
-  if coalesce(p_new, '') !~ '^[0-9]{6}$' then return jsonb_build_object('ok', false, 'error', 'Die neue PIN muss genau 6 Ziffern haben.'); end if;
-  update employees set pin_hash = crypt(p_new, gen_salt('bf')) where id = me;
-  delete from sessions where employee_id = me and token_hash <> hash_token(p_token);
-  return jsonb_build_object('ok', true);
-end $$;
+-- Die PIN ist die Sozialversicherungsnummer und wird nur vom Chef eingetragen.
+drop function if exists emp_change_pin(text, text, text);
 
 -- ---------------------------------------------------------------- Chefs
 
--- Neues Chef-Konto: das erste wird sofort freigeschaltet, weitere muss ein Chef freigeben.
+-- Neues Chef-Konto: das erste wird sofort freigeschaltet und Superadmin,
+-- jedes weitere muss ein Superadmin freigeben.
 create or replace function handle_new_user() returns trigger
 language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare first boolean;
 begin
-  insert into chefs(user_id, email, approved)
-  values (new.id, new.email, not exists (select 1 from chefs where approved))
+  first := not exists (select 1 from chefs where approved);
+  insert into chefs(user_id, email, approved, role)
+  values (new.id, new.email, first, case when first then 'admin' else 'chef' end)
   on conflict (user_id) do nothing;
   return new;
 end $$;
@@ -376,6 +410,7 @@ create or replace function chef_status() returns jsonb
 language sql stable security definer set search_path = public, extensions, pg_temp as $$
   select jsonb_build_object('signed_in', auth.uid() is not null,
     'approved', coalesce((select approved from chefs where user_id = auth.uid()), false),
+    'admin', is_admin(),
     'email', (select email from chefs where user_id = auth.uid()))
 $$;
 
@@ -407,8 +442,9 @@ begin
     'recent_decisions', (select coalesce(jsonb_agg(j order by (j->>'decided_at') desc), '[]'::jsonb) from (
                           select request_json(r) j from requests r where r.status in ('approved', 'rejected')
                            order by r.decided_at desc limit 15) s),
+    'is_admin', is_admin(),
     'chefs', (select coalesce(jsonb_agg(jsonb_build_object('user_id', user_id, 'email', email, 'approved', approved,
-                 'me', user_id = auth.uid()) order by created_at), '[]'::jsonb) from chefs),
+                 'role', role, 'me', user_id = auth.uid()) order by created_at), '[]'::jsonb) from chefs),
     'devices', (select coalesce(jsonb_agg(jsonb_build_object('id', left(token_hash, 12), 'name', name, 'created_at', created_at)
                  order by created_at), '[]'::jsonb) from devices),
     'last_backup', (select value from settings where key = 'last_backup'));
@@ -448,18 +484,21 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Neuer Mitarbeiter. p_pin ist die Sozialversicherungsnummer (Leerzeichen sind erlaubt).
+-- Gespeichert wird nur ein bcrypt-Hash, nie die Nummer selbst.
 create or replace function chef_add_employee(p_name text, p_username text, p_pin text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare u text := lower(trim(coalesce(p_username, '')));
+declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin);
 begin
   perform require_chef();
   if length(trim(coalesce(p_name, ''))) = 0 then return jsonb_build_object('ok', false, 'error', 'Bitte einen Namen eingeben.'); end if;
   if u !~ '^[a-z0-9._-]{2,40}$' then
     return jsonb_build_object('ok', false, 'error', 'Der Benutzername darf nur Kleinbuchstaben, Ziffern, Punkt, Minus und _ enthalten.'); end if;
-  if coalesce(p_pin, '') !~ '^[0-9]{6}$' then return jsonb_build_object('ok', false, 'error', 'Die PIN muss genau 6 Ziffern haben.'); end if;
+  if not svnr_ok(pin) then
+    return jsonb_build_object('ok', false, 'error', 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.'); end if;
   if exists (select 1 from employees where username = u) then
     return jsonb_build_object('ok', false, 'error', 'Diesen Benutzernamen gibt es schon.'); end if;
-  insert into employees(name, username, pin_hash) values (trim(p_name), u, crypt(p_pin, gen_salt('bf')));
+  insert into employees(name, username, pin_hash) values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)));
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -472,14 +511,25 @@ begin
   return jsonb_build_object('ok', found);
 end $$;
 
--- Neue PIN setzen (z. B. vergessen) und eine Sperre wegen falscher Versuche aufheben.
+-- Sozialversicherungsnummer neu eintragen (z. B. Tippfehler beim Anlegen). Hebt auch eine Sperre auf.
 create or replace function chef_set_pin(p_id uuid, p_pin text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare pin text := digits_only(p_pin);
+begin
+  perform require_chef();
+  if not svnr_ok(pin) then
+    return jsonb_build_object('ok', false, 'error', 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.'); end if;
+  update employees set pin_hash = crypt(pin, gen_salt('bf', 10)), failed_attempts = 0, locked_until = null where id = p_id;
+  delete from sessions where employee_id = p_id;
+  return jsonb_build_object('ok', found);
+end $$;
+
+-- Sperre wegen falscher Versuche aufheben.
+create or replace function chef_unlock(p_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 begin
   perform require_chef();
-  if coalesce(p_pin, '') !~ '^[0-9]{6}$' then return jsonb_build_object('ok', false, 'error', 'Die PIN muss genau 6 Ziffern haben.'); end if;
-  update employees set pin_hash = crypt(p_pin, gen_salt('bf')), failed_attempts = 0, locked_until = null where id = p_id;
-  delete from sessions where employee_id = p_id;
+  update employees set failed_attempts = 0, locked_until = null where id = p_id;
   return jsonb_build_object('ok', found);
 end $$;
 
@@ -501,13 +551,26 @@ begin
   return jsonb_build_object('ok', found);
 end $$;
 
+-- Nur Superadmins: Chef freischalten (true) oder Chef-Zugang entfernen (false).
 create or replace function chef_set_chef(p_user uuid, p_approved boolean) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 begin
-  perform require_chef();
+  perform require_admin();
   if p_user = auth.uid() then return jsonb_build_object('ok', false, 'error', 'Das eigene Konto kann man hier nicht ändern.'); end if;
   if p_approved then update chefs set approved = true where user_id = p_user;
   else delete from chefs where user_id = p_user; end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Nur Superadmins: Rolle ändern ('admin' = Superadmin, 'chef' = Chef).
+create or replace function chef_set_role(p_user uuid, p_role text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_admin();
+  if p_role not in ('admin', 'chef') then return jsonb_build_object('ok', false, 'error', 'Unbekannte Rolle.'); end if;
+  if p_user = auth.uid() then return jsonb_build_object('ok', false, 'error', 'Die eigene Rolle kann man nicht ändern.'); end if;
+  update chefs set role = p_role where user_id = p_user and approved;
+  if not found then return jsonb_build_object('ok', false, 'error', 'Dieses Konto ist noch nicht freigeschaltet.'); end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -543,11 +606,11 @@ revoke execute on all functions in schema public from public, anon, authenticate
 grant execute on function
   device_employees(text), emp_login(text, text, text), emp_logout(text), emp_month(text, int, int),
   emp_save(text, date, text, time, time, int), emp_request(text, date, text, time, time, int, text),
-  emp_cancel_request(text, uuid), emp_change_pin(text, text, text)
+  emp_cancel_request(text, uuid)
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
   chef_decide(uuid, boolean, text), chef_add_employee(text, text, text), chef_update_employee(uuid, text, boolean),
-  chef_set_pin(uuid, text), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean),
+  chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup()
 to authenticated;
