@@ -264,7 +264,9 @@ function viewSetup() {
 }
 
 /* ================================================================ Mitarbeiter-Anmeldung */
-function brand() { return '<div class="brand"><img src="icons/icon-192.png" alt=""><h1>Stundenliste</h1></div>'; }
+function brand() { return '<div class="brand-big"><img src="icons/logo.png" alt="Weingut Feuerwehr Wagner"><h1>Stundenliste</h1><p>Weingut Feuerwehr Wagner</p></div>'; }
+function brandSmall() { return '<div class="brand"><img src="icons/logo.png" alt="Weingut Feuerwehr Wagner"><h1>Stundenliste</h1></div>'; }
+var LOGO_SM = '<img class="logo-sm noprint" src="icons/logo.png" alt="Weingut Feuerwehr Wagner">';
 function viewLogin() {
   var dev = LS.get('device');
   if (dev) { setTimeout(function () { go('tablet'); }, 0); return spinner(); }
@@ -304,7 +306,7 @@ function viewTablet() {
   }
   var q = st.q.toLowerCase();
   var list = st.tabletList.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0; });
-  return '<header class="top">' + brand() + '<button class="btn quiet sm" data-act="chef-login">Chef</button></header>' +
+  return '<header class="top">' + brandSmall() + '<button class="btn quiet sm" data-act="chef-login">Chef</button></header>' +
     '<p class="muted">Namen antippen, PIN eingeben, Zeiten eintragen.</p>' +
     '<input type="search" id="search" placeholder="Namen suchen" aria-label="Namen suchen" value="' + esc(st.q) + '" autocomplete="off">' +
     (list.length ? '<div class="tiles">' + list.map(function (e) {
@@ -367,7 +369,7 @@ function sheetTable(entries, requests, mode, today, editable) {
 
 function viewEmp() {
   var d = st.month, tablet = st.emp.tablet;
-  var h = '<header class="top"><div class="who"><h1>' + esc(st.emp.name) + '</h1></div><div class="row">' +
+  var h = '<header class="top"><div class="who">' + LOGO_SM + '<h1>' + esc(st.emp.name) + '</h1></div><div class="row">' +
     (tablet ? '<button class="btn primary" data-act="emp-logout">Fertig</button>' : '<button class="btn sm" data-act="emp-menu" aria-label="Menü">Menü</button>') + '</div></header>';
   if (!d) return h + spinner();
   // Karten für die Tage, die gerade offen sind
@@ -501,7 +503,7 @@ function backupAge(d) {
 
 function viewChef() {
   var d = st.ov;
-  var h = '<header class="top noprint"><div class="who"><h1>' + (st.sheetEmp ? esc(empName(st.sheetEmp)) : 'Chef-Bereich') + '</h1></div>' +
+  var h = '<header class="top noprint"><div class="who">' + LOGO_SM + '<h1>' + (st.sheetEmp ? esc(empName(st.sheetEmp)) : 'Chef-Bereich') + '</h1></div>' +
     '<div class="row"><button class="btn sm" data-act="refresh">Aktualisieren</button><button class="btn sm" data-act="chef-logout">Abmelden</button></div></header>';
   if (!d) return h + spinner();
   if (st.sheetEmp) return h + chefSheet();
