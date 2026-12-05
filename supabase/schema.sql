@@ -57,6 +57,11 @@ create table if not exists leave_adjust (
   created_by  text not null
 );
 create index if not exists leave_adjust_emp on leave_adjust(employee_id);
+-- 'ot' = Überstunden-Buchung in Stunden (z. B. Übertrag, Auszahlung, Umbuchung in Zeitausgleich)
+alter table leave_adjust drop constraint if exists leave_adjust_kind_check;
+alter table leave_adjust add constraint leave_adjust_kind_check check (kind in ('u', 'za', 'ot'));
+alter table leave_adjust drop constraint if exists leave_adjust_days_check;
+alter table leave_adjust add constraint leave_adjust_days_check check (days <> 0 and days between -2000 and 2000);
 
 create table if not exists sessions (
   token_hash  text primary key,
@@ -232,6 +237,39 @@ begin
   return jsonb_build_object('entry_date', e.entry_date, 'vac_per_year', e.vac_per_year, 'leave_from', fr, 'vac_open', e.vac_open,
     'u_granted', round(ug, 2), 'u_adjust', ua, 'u_used', uu, 'u_left', round(e.vac_open + ug + ua - uu, 2),
     'za_total', za, 'za_used', zu, 'za_left', za - zu, 'asof', p_asof);
+end $$;
+
+-- Soll-Minuten: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt)
+create or replace function soll_minutes(p_emp uuid, p_from date, p_to date) returns int
+language sql stable set search_path = public, pg_temp as $$
+  select coalesce(sum(round(e.hours_per_week * 60 / 5)), 0)::int
+    from employees e, generate_series(greatest(p_from, coalesce(e.entry_date, p_from)), p_to, interval '1 day') g(d)
+   where e.id = p_emp and e.hours_per_week is not null and extract(isodow from g.d) <= 5 and not is_holiday(g.d::date)
+$$;
+
+-- Ist-Minuten: gearbeitete Zeit plus gutgeschriebene Krankenstands-, Urlaubs- und Zeitausgleichstage
+create or replace function ist_minutes(p_emp uuid, p_from date, p_to date) returns int
+language sql stable set search_path = public, pg_temp as $$
+  select (select coalesce(sum(work_minutes(x.von, x.bis, x.pause_min)), 0) from entries x
+           where x.employee_id = p_emp and x.kind = 'w' and x.bis is not null and x.work_date between p_from and p_to)
+       + (select coalesce(count(*) * max(round(e.hours_per_week * 60 / e.days_per_week)), 0) from counted_leave(p_emp, p_from) c, employees e
+           where e.id = p_emp and c.work_date <= p_to)::int
+$$;
+
+-- Überstunden-Konto bis p_upto (höchstens bis heute): Ist minus Soll ab dem Stichtag plus Buchungen der Chefs
+create or replace function ot_json(p_emp uuid, p_upto date) returns jsonb
+language plpgsql stable set search_path = public, pg_temp as $$
+declare e employees; fr date; up date := least(p_upto, vienna_today()); diff int := 0; booked numeric;
+begin
+  select * into e from employees where id = p_emp;
+  fr := coalesce(e.leave_from, e.entry_date, e.created_at::date);
+  if e.hours_per_week is not null and e.days_per_week is not null and up >= fr then
+    diff := ist_minutes(p_emp, fr, up) - soll_minutes(p_emp, fr, up);
+  end if;
+  select coalesce(sum(days), 0) into booked from leave_adjust
+   where employee_id = p_emp and kind = 'ot' and (created_at at time zone 'Europe/Vienna')::date <= p_upto;
+  return jsonb_build_object('from', fr, 'upto', up, 'diff_min', diff, 'booked_h', booked,
+    'balance_min', diff + round(booked * 60)::int, 'no_cycle', e.hours_per_week is null or e.days_per_week is null);
 end $$;
 
 -- 2.5 -> '2,5', 3.00 -> '3'
@@ -441,6 +479,7 @@ begin
     'days_per_week', (select days_per_week from employees where id = me),
     'hours_per_week', (select hours_per_week from employees where id = me),
     'leave', leave_json(me, vienna_today()),
+    'ot', ot_json(me, t),
     'today', vienna_today(),
     'now', now(),
     'editable', (select coalesce(jsonb_agg(jsonb_build_object('date', d, 'until', edit_deadline(d)) order by d), '[]'::jsonb)
@@ -556,7 +595,7 @@ begin
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'username', e.username,
                      'active', e.active, 'locked', e.locked_until is not null and e.locked_until > now(),
                      'days_per_week', e.days_per_week, 'hours_per_week', e.hours_per_week,
-                     'leave', leave_json(e.id, vienna_today()),
+                     'leave', leave_json(e.id, vienna_today()), 'ot', ot_json(e.id, t),
                      'last_entry', (select max(work_date) from entries x where x.employee_id = e.id)) order by e.name), '[]'::jsonb)
                    from employees e),
     'entries', entries_json(null, week_start(f), week_end(t)),
@@ -678,13 +717,14 @@ begin
   return jsonb_build_object('ok', found);
 end $$;
 
--- Zeitausgleich-Tage gutschreiben oder Urlaub korrigieren (positiv = dazu, negativ = weg)
+-- Zeitausgleich-Tage gutschreiben, Urlaub korrigieren oder Überstunden buchen (positiv = dazu, negativ = weg; 'ot' in Stunden)
 create or replace function chef_leave_adjust(p_emp uuid, p_kind text, p_days numeric, p_note text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 begin
   perform require_chef();
-  if p_kind not in ('u', 'za') then return jsonb_build_object('ok', false, 'error', 'Unbekannte Art.'); end if;
-  if p_days is null or p_days = 0 or abs(p_days) > 365 then return jsonb_build_object('ok', false, 'error', 'Bitte die Anzahl der Tage angeben.'); end if;
+  if p_kind not in ('u', 'za', 'ot') then return jsonb_build_object('ok', false, 'error', 'Unbekannte Art.'); end if;
+  if p_days is null or p_days = 0 or (p_kind = 'ot' and abs(p_days) > 2000) or (p_kind <> 'ot' and abs(p_days) > 365) then
+    return jsonb_build_object('ok', false, 'error', case when p_kind = 'ot' then 'Bitte die Stunden angeben.' else 'Bitte die Anzahl der Tage angeben.' end); end if;
   if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
   insert into leave_adjust(employee_id, kind, days, note, created_by)
   values (p_emp, p_kind, round(p_days, 2), nullif(trim(coalesce(p_note, '')), ''), chef_actor());
@@ -695,7 +735,7 @@ create or replace function chef_leave(p_emp uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
 begin
   perform require_chef();
-  return jsonb_build_object('leave', leave_json(p_emp, vienna_today()),
+  return jsonb_build_object('leave', leave_json(p_emp, vienna_today()), 'ot', ot_json(p_emp, vienna_today()),
     'adjust', (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'days', days, 'note', note, 'at', created_at, 'by', created_by)
                 order by created_at desc), '[]'::jsonb) from leave_adjust where employee_id = p_emp));
 end $$;

@@ -7,6 +7,7 @@ Web-App zur Arbeitszeiterfassung. Ersetzt die Papierlisten: Mitarbeiter tragen a
 - Schichten über Mitternacht, Krankenstand, Urlaub, frei. Österreichische Feiertage hervorgehoben.
 - Monatsabrechnung: gearbeitete Feiertage, Krankenstand und Urlaub mit Gutschrift laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).
 - Urlaubskonto nach österreichischer Regel und Zeitausgleich-Guthaben; Mitarbeiter können nur nehmen, was übrig ist.
+- Soll-Ist-Vergleich pro Monat und Überstunden-Konto mit Buchungen durch die Chefs.
 - Jede Änderung wird protokolliert.
 
 Einrichtung: siehe [ANLEITUNG.md](ANLEITUNG.md).

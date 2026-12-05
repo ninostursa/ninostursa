@@ -79,11 +79,19 @@ Unter jeder Stundenliste steht die Monatsabrechnung: gearbeitete Tage und Stunde
 - Der Zyklus wird unter **Mitarbeiter → Bearbeiten** geändert. Die Änderung gilt für alle Monate, auch vergangene. Darum vor einer Änderung den abgeschlossenen Monat exportieren.
 - Im Reiter **Monat** und in der CSV-Datei stehen dieselben Summen für alle Mitarbeiter.
 
+## Soll-Ist-Vergleich und Überstunden
+
+- **Soll** pro Monat: Wochenstunden ÷ 5 für jeden Arbeitstag Montag bis Freitag, Feiertage ausgenommen (bei 40 h: 8 h pro Werktag). Im Monat ab dem Eintritt.
+- **Ist**: gearbeitete Stunden plus gutgeschriebene Stunden für Krankenstand, Urlaub und Zeitausgleich.
+- **Differenz** = Ist − Soll. Im laufenden Monat wird bis heute verglichen.
+- **Überstunden-Konto**: Summe aller Differenzen seit dem Stichtag plus Buchungen der Chefs. Unter **Mitarbeiter → Urlaub, ZA & Überstunden** bucht ein Chef Stunden dazu oder weg, z. B. „+25 Übertrag aus dem alten System“, „-10 ausbezahlt“ oder „-8 in Zeitausgleich umgewandelt“ (dazu zusätzlich +1 Tag Zeitausgleich buchen).
+- Alles steht unter jeder Stundenliste, im Reiter **Monat** und in der CSV-Datei.
+
 ## Urlaub und Zeitausgleich
 
 - **Urlaubsanspruch** in Arbeitstagen pro Arbeitsjahr (bei 5 Tagen pro Woche meist 25). Gerechnet nach der österreichischen Regel ab dem Eintrittsdatum: in den ersten 6 Monaten anteilig, danach der volle Anspruch, ab dem zweiten Arbeitsjahr jeweils der volle Anspruch am Jahrestag des Eintritts. Nach 25 Dienstjahren (30 Werktage) den Anspruch unter **Bearbeiten** erhöhen.
 - **Wer schon länger da ist:** Beim Anlegen den **Resturlaub heute** eintragen. Die App rechnet dann ab heute weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum. Später lässt sich das unter **Bearbeiten** mit *Stichtag* und *Resturlaub am Stichtag* ändern.
-- **Zeitausgleich (Guttage):** Unter **Mitarbeiter → Urlaub & ZA** schreibt ein Chef Tage gut (z. B. „+2, Überstunden Lese“) oder zieht welche ab („-1“). Dort lässt sich auch der Urlaub korrigieren. Jede Buchung wird mit Name und Zeit gespeichert.
+- **Zeitausgleich (Guttage):** Unter **Mitarbeiter → Urlaub, ZA & Überstunden** schreibt ein Chef Tage gut (z. B. „+2, Überstunden Lese“) oder zieht welche ab („-1“). Dort lässt sich auch der Urlaub korrigieren. Jede Buchung wird mit Name und Zeit gespeichert.
 - Mitarbeiter tragen „Urlaub“ oder „Zeitausgleich“ als Tagesart ein. Ist nicht genug übrig, lässt die App das nicht zu und schickt den Mitarbeiter zum Chef. Chefs dürfen trotzdem eintragen und sehen dann einen Hinweis, dass das Konto im Minus ist.
 - Abgezogen werden nur Tage, die laut Wochen-Zyklus zählen. Urlaub oder Zeitausgleich an einem Feiertag zählt nicht.
 - Der Stand („Urlaub übrig“, „Zeitausgleich übrig“) steht unter jeder Stundenliste und in der Mitarbeiterliste.

@@ -83,8 +83,36 @@ function calcMonth(entries, emp, y, m) {
     });
   });
   r.total = r.workMin + r.ksMin + r.uMin + r.zaMin;
+  // Soll: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt). Muss zu soll_minutes passen.
+  var td = curToday(), first = ymd(y, m, 1), last = ymd(y, m, daysIn(y, m)), entry = emp && emp.leave && emp.leave.entry_date;
+  var spd = hours ? Math.round(hours * 60 / 5) : 0;
+  r.soll = 0; r.sollToDate = 0; r.sollDays = 0; r.sollPerDay = spd;
+  for (var dd = 1; dd <= daysIn(y, m); dd++) {
+    var k = ymd(y, m, dd), wd = dateObj(k).getDay();
+    if (wd >= 1 && wd <= 5 && !isHoliday(k) && (!entry || k >= entry)) { r.soll += spd; r.sollDays++; if (k <= td) r.sollToDate += spd; }
+  }
+  r.phase = last < td ? 'past' : first > td ? 'future' : 'current';
+  r.istToDate = r.phase === 'current' ? istUpTo(r, entries, pre, td) : r.total;
+  r.diff = r.phase === 'current' ? r.istToDate - r.sollToDate : r.total - r.soll;
+  r.ot = emp && emp.ot;
   return r;
 }
+function curToday() {
+  var n = new Date(), t = ymd(n.getFullYear(), n.getMonth() + 1, n.getDate());
+  return st.view === 'emp' && st.month ? st.month.today : st.ov ? st.ov.today : t;
+}
+// Ist bis einschließlich heute (für den laufenden Monat)
+function istUpTo(r, entries, pre, td) {
+  var sum = 0;
+  entries.forEach(function (x) {
+    if (x.date.slice(0, 8) !== pre || x.date > td) return;
+    if (x.kind === 'w' && x.bis) sum += minutesOf(x);
+    else if (typeof r.credit[x.date] === 'number') sum += r.credit[x.date];
+  });
+  return sum;
+}
+function fmtSigned(min) { return (min > 0 ? '+' : min < 0 ? '−' : '±') + fmtH(Math.abs(min)); }
+function diffCls(min) { return min < 0 ? 'neg' : min > 0 ? 'pos' : ''; }
 function plural(v, one, many) { return v + ' ' + (v === 1 ? one : many); }
 function summaryPanel(c) {
   function row(l, v, h) { return '<tr><th>' + l + '</th><td class="num">' + v + '</td><td class="num">' + (h == null ? '' : fmtH(h) + '\u00a0h') + '</td></tr>'; }
@@ -95,21 +123,31 @@ function summaryPanel(c) {
     row('Urlaub', plural(c.u, 'Tag', 'Tage'), c.uMin) +
     (c.za ? row('Zeitausgleich', plural(c.za, 'Tag', 'Tage'), c.zaMin) : '') +
     '</tbody><tfoot><tr><th>Gesamt</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
+  if (!c.noCycle) {
+    h += '<h3 class="sub">Soll-Ist-Vergleich</h3><table class="sumtab"><tbody>' +
+      row('Soll ganzer Monat', plural(c.sollDays, 'Arbeitstag', 'Arbeitstage'), c.soll) +
+      (c.phase === 'current' ? row('Soll bis heute', '', c.sollToDate) + row('Ist bis heute', '', c.istToDate) : row('Ist', '', c.total)) +
+      '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
+      '<p class="small muted">Soll: ' + fmtH(c.sollPerDay) + '\u00a0h je Arbeitstag Montag bis Freitag (Wochenstunden ÷ 5), Feiertage ausgenommen. Ist: gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich.</p>';
+  }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
   else
   h += '<p class="small muted">Krankenstand, Urlaub und Zeitausgleich: ' + fmtH(c.perDay) + '\u00a0h pro Tag, höchstens so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.' +
     (c.over ? ' ' + plural(c.over, 'Tag liegt', 'Tage liegen') + ' darüber und ' + (c.over === 1 ? 'wird' : 'werden') + ' nicht gerechnet.' : '') +
     (c.holOff ? ' Urlaub oder Zeitausgleich an Feiertagen zählt nicht (' + plural(c.holOff, 'Tag', 'Tage') + ').' : '') + '</p>';
-  if (c.leave) h += leaveBox(c.leave);
+  if (c.leave) h += leaveBox(c.leave, c.ot);
   if (c.open) h += '<p class="small err">' + plural(c.open, 'Dienst hat', 'Dienste haben') + ' noch kein Ende und ' + (c.open === 1 ? 'ist' : 'sind') + ' nicht eingerechnet.</p>';
   return h + '</section>';
 }
-function leaveBox(L) {
+function leaveBox(L, ot) {
   var h = '<div class="leavebox"><div><span>Urlaub übrig</span><b class="' + (L.u_left < 0 ? 'neg' : '') + '">' + daysText(L.u_left) + '</b>' +
     '<small>' + (L.vac_per_year != null ? fmtDays(L.vac_per_year) + ' Tage pro Arbeitsjahr' : 'Kein Urlaubsanspruch hinterlegt') + (L.u_used ? ' · ' + daysText(L.u_used) + ' genommen oder geplant' : '') + '</small></div>' +
     '<div><span>Zeitausgleich übrig</span><b class="' + (L.za_left < 0 ? 'neg' : '') + '">' + daysText(L.za_left) + '</b>' +
-    '<small>' + daysText(L.za_total) + ' gutgeschrieben' + (L.za_used ? ' · ' + daysText(L.za_used) + ' genommen' : '') + '</small></div></div>';
-  return h + '<p class="small muted">Stand heute. Urlaub wächst im ersten halben Jahr anteilig, danach gibt es den vollen Anspruch zu Beginn jedes Arbeitsjahres.</p>';
+    '<small>' + daysText(L.za_total) + ' gutgeschrieben' + (L.za_used ? ' · ' + daysText(L.za_used) + ' genommen' : '') + '</small></div>' +
+    (ot && !ot.no_cycle ? '<div><span>Überstunden-Konto</span><b class="' + diffCls(ot.balance_min) + '">' + fmtSigned(ot.balance_min) + '\u00a0h</b>' +
+      '<small>Stand ' + esc(fmtDay(ot.upto)) + (+ot.booked_h ? ' · davon ' + fmtSigned(Math.round(ot.booked_h * 60)) + ' h gebucht' : '') + '</small></div>' : '') + '</div>';
+  return h + '<p class="small muted">Urlaub und Zeitausgleich: Stand heute. Urlaub wächst im ersten halben Jahr anteilig, danach gibt es den vollen Anspruch zu Beginn jedes Arbeitsjahres.' +
+    (ot && !ot.no_cycle ? ' Überstunden-Konto: alle Differenzen seit ' + esc(fmtDay(ot.from)) + ' plus Buchungen vom Chef (z. B. Übertrag oder Auszahlung).' : '') + '</p>';
 }
 function fmtDay(s) { var d = dateObj(s); return WD[d.getDay()] + ' ' + pad2(d.getDate()) + '.' + pad2(d.getMonth() + 1) + '.'; }
 function fmtDayLong(s) { var d = dateObj(s); return WDL[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
@@ -631,17 +669,21 @@ function chefMonth(d) {
   var S = sums(d), tot = 0, q = st.q.toLowerCase();
   var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
   var h = '<div class="row between">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
-  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">Arbeits&shy;stunden</th><th class="num">Feiertage gearb.</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">ZA</th><th class="num">Gesamt</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
-  if (!emps.length) h += '<tr><td colspan="9" class="muted">Keine Mitarbeiter.</td></tr>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">Arbeits&shy;stunden</th><th class="num">Feiertage gearb.</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">ZA</th><th class="num">Ist</th><th class="num">Soll</th><th class="num">Differenz</th><th class="num">Überstd.-Konto</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
+  if (!emps.length) h += '<tr><td colspan="12" class="muted">Keine Mitarbeiter.</td></tr>';
+  var cur = false;
   function dh(cnt, min) { return cnt ? cnt + ' <span class="small muted">(' + fmtH(min) + ')</span>' : '–'; }
   emps.forEach(function (e) {
-    var s = S[e.id] || calcMonth([], e, st.y, st.m); tot += s.total;
+    var s = S[e.id] || calcMonth([], e, st.y, st.m); tot += s.total; if (s.phase === 'current') cur = true;
     h += '<tr data-sheet="' + e.id + '" tabindex="0" role="button"><td><b>' + esc(e.name) + '</b>' + (s.open ? ' <span class="chip open">' + s.open + ' offen</span>' : '') + (!e.active ? ' <span class="chip">inaktiv</span>' : '') +
       (s.noCycle && (s.ks || s.u) ? ' <span class="chip bad">kein Zyklus</span>' : '') + '</td>' +
       '<td class="num">' + s.workDays + '</td><td class="num">' + fmtH(s.workMin) + '</td><td class="num">' + dh(s.holDays, s.holMin) + '</td><td class="num">' + dh(s.ks, s.ksMin) + '</td><td class="num">' + dh(s.u, s.uMin) + '</td><td class="num">' + dh(s.za, s.zaMin) + '</td><td class="num"><b>' + fmtH(s.total) + '</b></td>' +
+      '<td class="num">' + (s.noCycle ? '–' : fmtH(s.soll)) + '</td><td class="num ' + (s.noCycle ? '' : diffCls(s.diff)) + '">' + (s.noCycle || s.phase === 'future' ? '–' : fmtSigned(s.diff) + (s.phase === 'current' ? '*' : '')) + '</td>' +
+      '<td class="num ' + (s.ot && !s.ot.no_cycle ? diffCls(s.ot.balance_min) : '') + '">' + (s.ot && !s.ot.no_cycle ? fmtSigned(s.ot.balance_min) : '–') + '</td>' +
       '<td class="noprint small muted">' + (e.last_entry ? esc(fmtDay(e.last_entry)) : '–') + '</td></tr>';
   });
-  h += '</tbody><tfoot><tr><td colspan="7">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '</tbody><tfoot><tr><td colspan="7">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td colspan="3"></td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '<p class="muted small noprint">Soll: Wochenstunden ÷ 5 je Arbeitstag Mo–Fr ohne Feiertage. ' + (cur ? '* Im laufenden Monat: Differenz bis heute. ' : '') + 'Überstunden-Konto: Stand am Monatsende (bzw. heute) inklusive Buchungen.</p>';
   h += '<p class="muted small noprint">In Klammern die Stunden. KS, Urlaub und Zeitausgleich (ZA) mit gutgeschriebenen Stunden laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).</p>';
   h += '<p class="muted small noprint">Zeile antippen für die Tagesliste. Dort kann der Chef jeden Tag ändern, auch gesperrte.</p>';
   h += '<div class="row noprint"><button class="btn primary" data-act="csv">Monat als Excel-Datei (CSV)</button><button class="btn" data-act="print">Drucken</button></div>';
@@ -742,22 +784,23 @@ function editEmpDlg(e) {
 }
 function num(v) { v = String(v == null ? '' : v).trim().replace(',', '.'); return v === '' ? NaN : +v; }
 function leaveDlg(e) {
-  openDlg('<div class="stack"><h2>Urlaub &amp; Zeitausgleich: ' + esc(e.name) + '</h2>' + spinner() + '</div>');
+  openDlg('<div class="stack"><h2>Konten: ' + esc(e.name) + '</h2>' + spinner() + '</div>');
   rpc('chef_leave', { p_emp: e.id }).then(function (d) {
     if (!dlg.open) return;
-    openDlg('<form class="stack" id="lvform"><h2>Urlaub &amp; Zeitausgleich: ' + esc(e.name) + '</h2>' + leaveBox(d.leave) +
+    openDlg('<form class="stack" id="lvform"><h2>Konten: ' + esc(e.name) + '</h2>' + leaveBox(d.leave, d.ot) +
       '<h3>Gutschrift oder Korrektur buchen</h3>' +
-      '<div class="seg"><label><input type="radio" name="lk" value="za" checked><span>Zeitausgleich</span></label><label><input type="radio" name="lk" value="u"><span>Urlaub</span></label></div>' +
-      '<div class="two"><label class="lbl">Tage (minus zum Abziehen)<input type="number" id="lv-days" step="0.5" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
+      '<div class="seg seg3"><label><input type="radio" name="lk" value="za" checked><span>Zeitausgleich</span></label><label><input type="radio" name="lk" value="u"><span>Urlaub</span></label><label><input type="radio" name="lk" value="ot"><span>Überstunden</span></label></div>' +
+      '<div class="two"><label class="lbl"><span id="lv-unit">Tage</span> (minus zum Abziehen)<input type="number" id="lv-days" step="0.25" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
       '<label class="lbl">Notiz<input type="text" id="lv-note" maxlength="120" placeholder="z. B. Überstunden Lese"></label></div><p class="err" id="lv-err"></p>' +
       '<div class="row"><button type="button" class="btn grow" data-d="no">Schließen</button><button class="btn primary grow">Buchen</button></div>' +
       '<h3>Bisherige Buchungen</h3>' + (d.adjust.length ? '<div class="hist">' + d.adjust.map(function (a) {
-        return '<div><b>' + (a.days > 0 ? '+' : '') + esc(fmtDays(a.days)) + ' ' + (a.kind === 'za' ? 'ZA' : 'Urlaub') + '</b> · ' + esc(stamp(a.at)) + ' · ' + esc(a.by) + (a.note ? '<br><span class="muted">' + esc(a.note) + '</span>' : '') + '</div>';
+        return '<div><b>' + (a.days > 0 ? '+' : '') + esc(fmtDays(a.days)) + ' ' + (a.kind === 'za' ? 'Tage ZA' : a.kind === 'ot' ? 'h Überstunden' : 'Tage Urlaub') + '</b> · ' + esc(stamp(a.at)) + ' · ' + esc(a.by) + (a.note ? '<br><span class="muted">' + esc(a.note) + '</span>' : '') + '</div>';
       }).join('') + '</div>' : '<p class="muted small">Noch keine.</p>') + '</form>');
     dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+    dlg.onchange = function (ev) { if (ev.target.name === 'lk') document.getElementById('lv-unit').textContent = ev.target.value === 'ot' ? 'Stunden' : 'Tage'; };
     document.getElementById('lvform').onsubmit = function (ev) {
       ev.preventDefault(); var er = document.getElementById('lv-err'), days = num(document.getElementById('lv-days').value);
-      if (!days || isNaN(days)) { er.textContent = 'Bitte die Anzahl der Tage eingeben.'; return; }
+      if (!days || isNaN(days)) { er.textContent = 'Bitte eine Zahl eingeben.'; return; }
       var kind = document.querySelector('#lvform input[name=lk]:checked').value;
       rpc('chef_leave_adjust', { p_emp: e.id, p_kind: kind, p_days: days, p_note: document.getElementById('lv-note').value }).then(function (r) {
         if (!r.ok) { er.textContent = r.error; return; } toast('Gebucht'); loadOverview(); leaveDlg(e);
@@ -793,7 +836,7 @@ function chefPeople(d) {
       return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h')) +
         (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
         (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
-        '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub &amp; ZA</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
+        '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub, ZA &amp; Überstunden</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
         (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</div>';
     }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
     '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
@@ -845,10 +888,12 @@ function exportCsv() {
     });
   });
   rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, 'Arbeitszyklus', 'Arbeitstage', 'Arbeitsstunden', 'Feiertage gearbeitet', 'Feiertagsstunden',
-    'KS-Tage', 'KS-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Gesamtstunden', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
+    'KS-Tage', 'KS-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Ist-Stunden', 'Soll-Stunden', 'Differenz', 'Überstunden-Konto', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
   d.employees.forEach(function (e) {
     var s = S[e.id]; if (!hasMonth(s) && !e.active) return; s = s || calcMonth([], e, st.y, st.m);
     rows.push([e.name, cycleText(e), s.workDays, fmtH(s.workMin), s.holDays, fmtH(s.holMin), s.ks, fmtH(s.ksMin), s.u, fmtH(s.uMin), s.za, fmtH(s.zaMin), fmtH(s.total),
+      s.noCycle ? '' : fmtH(s.soll), s.noCycle || s.phase === 'future' ? '' : (s.diff < 0 ? '-' : '') + fmtH(Math.abs(s.diff)),
+      s.ot && !s.ot.no_cycle ? (s.ot.balance_min < 0 ? '-' : '') + fmtH(Math.abs(s.ot.balance_min)) : '',
       e.leave ? fmtDays(e.leave.u_left) : '', e.leave ? fmtDays(e.leave.za_left) : '']);
   });
   var csv = rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
