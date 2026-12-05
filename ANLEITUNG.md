@@ -92,7 +92,8 @@ Wer z. B. von November bis März 4 Tage und sonst 5 Tage arbeitet: unter **Mitar
 
 ## Soll-Ist-Vergleich und Überstunden
 
-- **Soll** pro Monat: Wochenstunden ÷ 5 für jeden Arbeitstag Montag bis Freitag, Feiertage ausgenommen (bei 40 h: 8 h pro Werktag). Im Monat ab dem Eintritt.
+- **Soll** pro Monat: Wochenstunden × Kalendertage ÷ 7 (Gastronomie: Wochenenden zählen mit). Feiertage senken das Soll nicht. Bei 40 h und 31 Tagen: 177,14 h. Auch in Arbeitstagen angezeigt (z. B. 3 Tage pro Woche → 13,3 Tage).
+- **Guttag für Feiertagsarbeit**: Für einen Feiertag mit eingetragenem Dienst (ab dem Stichtag) gibt es automatisch einen Tag Zeitausgleich, aber nur, wenn in dieser Woche (Mo–So) trotzdem alle Tage laut Zyklus geleistet wurden. Bei 3 Tagen pro Woche: 3 Tage gearbeitet, einer davon am Feiertag = 1 Guttag; nur 2 Tage gearbeitet = Guttag verbraucht. Krankenstand, Urlaub und Zeitausgleich in der Woche zählen als geleistete Tage.
 - **Ist**: gearbeitete Stunden plus gutgeschriebene Stunden für Krankenstand, Urlaub und Zeitausgleich.
 - **Differenz** = Ist − Soll. Im laufenden Monat wird bis heute verglichen.
 - **Überstunden-Konto**: Summe aller Differenzen seit dem Stichtag plus Buchungen der Chefs. Unter **Mitarbeiter → Urlaub, ZA & Überstunden** bucht ein Chef Stunden dazu oder weg, z. B. „+25 Übertrag aus dem alten System“, „-10 ausbezahlt“ oder „-8 in Zeitausgleich umgewandelt“ (dazu zusätzlich +1 Tag Zeitausgleich buchen).

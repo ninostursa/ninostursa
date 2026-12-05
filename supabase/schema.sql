@@ -245,7 +245,7 @@ $$;
 -- Stand von Urlaub und Zeitausgleich am Tag p_asof (verbraucht = alle gezählten Tage ab dem Stichtag, auch geplante)
 create or replace function leave_json(p_emp uuid, p_asof date) returns jsonb
 language plpgsql stable set search_path = public, pg_temp as $$
-declare e employees; fr date; ug numeric; ua numeric; uu numeric; za numeric; zu numeric;
+declare e employees; fr date; ug numeric; ua numeric; uu numeric; za numeric; zu numeric; zh int;
 begin
   select * into e from employees where id = p_emp;
   fr := coalesce(e.leave_from, e.entry_date, e.created_at::date);
@@ -253,17 +253,28 @@ begin
   select coalesce(sum(days) filter (where kind = 'u'), 0), coalesce(sum(days) filter (where kind = 'za'), 0) into ua, za
     from leave_adjust where employee_id = p_emp;
   select count(*) filter (where kind = 'u'), count(*) filter (where kind = 'za') into uu, zu from counted_leave(p_emp, fr);
+  -- Guttag für Arbeit an einem Feiertag (ab dem Stichtag), aber nur, wenn in dieser Woche (Mo–So) trotzdem alle Tage
+  -- laut Zyklus geleistet wurden. Geleistet = Dienste plus gerechnete Krankenstands-, Urlaubs- und Zeitausgleichstage.
+  -- Pro Woche: min(Feiertage mit Dienst, max(0, geleistete Tage - Zyklustage + Feiertage mit Dienst)).
+  with e as (select x.work_date, x.kind, x.bis, week_start(x.work_date) wk from entries x
+              where x.employee_id = p_emp and x.work_date >= week_start(fr)),
+       w as (select wk, count(*) filter (where kind = 'w' and bis is not null) worked,
+                    count(*) filter (where kind = 'w' and bis is not null and work_date >= fr and is_holiday(work_date)) hol
+               from e group by wk),
+       cl as (select week_start(c.work_date) wk, count(*) n from counted_leave(p_emp, week_start(fr)) c group by 1)
+  select coalesce(sum(least(w.hol, greatest(0, w.worked + coalesce(cl.n, 0) - coalesce(cycle_days(p_emp, w.wk), 7) + w.hol))), 0)
+    into zh from w left join cl using (wk) where w.hol > 0;
   return jsonb_build_object('entry_date', e.entry_date, 'vac_per_year', e.vac_per_year, 'leave_from', fr, 'vac_open', e.vac_open,
     'u_granted', round(ug, 2), 'u_adjust', ua, 'u_used', uu, 'u_left', round(e.vac_open + ug + ua - uu, 2),
-    'za_total', za, 'za_used', zu, 'za_left', za - zu, 'asof', p_asof);
+    'za_total', za + zh, 'za_hol', zh, 'za_used', zu, 'za_left', za + zh - zu, 'asof', p_asof);
 end $$;
 
--- Soll-Minuten: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt)
+-- Soll-Minuten: Wochenstunden / 7 für jeden Kalendertag ab Eintritt (Gastronomie: auch Wochenende, Feiertage senken das Soll nicht)
 create or replace function soll_minutes(p_emp uuid, p_from date, p_to date) returns int
 language sql stable set search_path = public, pg_temp as $$
-  select coalesce(sum(round(cycle_hours(p_emp, g.d::date) * 60 / 5)), 0)::int
+  select coalesce(round(sum(cycle_hours(p_emp, g.d::date) * 60 / 7)), 0)::int
     from employees e, generate_series(greatest(p_from, coalesce(e.entry_date, p_from)), p_to, interval '1 day') g(d)
-   where e.id = p_emp and e.hours_per_week is not null and extract(isodow from g.d) <= 5 and not is_holiday(g.d::date)
+   where e.id = p_emp and e.hours_per_week is not null
 $$;
 
 -- Ist-Minuten: gearbeitete Zeit plus gutgeschriebene Krankenstands-, Urlaubs- und Zeitausgleichstage
