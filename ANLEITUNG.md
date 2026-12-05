@@ -60,6 +60,10 @@ Am besten gibt es mindestens zwei Superadmins, damit bei Urlaub oder Krankheit j
 - **Handy der Mitarbeiter**: Adresse öffnen, mit Benutzername und PIN (= Sozialversicherungsnummer) anmelden. Über „Zum Home-Bildschirm“ (iPhone: Teilen-Symbol, Android: Menü ⋮) wird daraus ein App-Symbol. Die Anmeldung bleibt gespeichert.
 - **Betriebs-Tablet**: Adresse öffnen → als Chef anmelden → **Einstellungen → Dieses Gerät als Betriebs-Tablet einrichten** → abmelden. Danach zeigt das Tablet alle Namen als Kacheln. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe automatisch abgemeldet, ein Chef nach 5 Minuten.
 
+## Hilfe in der App
+
+Neben fast jedem Feld steht ein graues **i**-Symbol. Maus darüber halten oder am Handy antippen zeigt eine kurze Erklärung. Alle Erklärungen zusammen stehen im Chef-Bereich unter **Hilfe**, für Mitarbeiter unter **Menü → Hilfe zu allen Feldern**. Die Texte stehen in `app.js` im Abschnitt „Hilfe“ (`HELP`) und lassen sich dort anpassen.
+
 ## Regeln im Alltag
 
 - Ein Tag kann bis zum **Folgetag 10:00 Uhr** eingetragen und geändert werden. Ein Dienst von 16:00 bis 02:00 zählt zum Tag, an dem er beginnt.

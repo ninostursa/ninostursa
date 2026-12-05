@@ -124,17 +124,17 @@ function plural(v, one, many) { return v + ' ' + (v === 1 ? one : many); }
 function summaryPanel(c) {
   function row(l, v, h) { return '<tr><th>' + l + '</th><td class="num">' + v + '</td><td class="num">' + (h == null ? '' : fmtH(h) + '\u00a0h') + '</td></tr>'; }
   var h = '<section class="panel summary"><h2>Monatsabrechnung</h2><table class="sumtab"><tbody>' +
-    row('Gearbeitet', plural(c.workDays, 'Tag', 'Tage'), c.workMin) +
-    row('davon an Feiertagen', plural(c.holDays, 'Tag', 'Tage'), c.holMin) +
-    row('Krankenstand', plural(c.ks, 'Tag', 'Tage'), c.ksMin) +
-    row('Urlaub', plural(c.u, 'Tag', 'Tage'), c.uMin) +
-    (c.za ? row('Zeitausgleich', plural(c.za, 'Tag', 'Tage'), c.zaMin) : '') +
-    '</tbody><tfoot><tr><th>Gesamt</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
+    row('Gearbeitet' + infoI('gearbeitet'), plural(c.workDays, 'Tag', 'Tage'), c.workMin) +
+    row('davon an Feiertagen' + infoI('feiertage'), plural(c.holDays, 'Tag', 'Tage'), c.holMin) +
+    row('Krankenstand' + infoI('ks'), plural(c.ks, 'Tag', 'Tage'), c.ksMin) +
+    row('Urlaub' + infoI('urlaub'), plural(c.u, 'Tag', 'Tage'), c.uMin) +
+    (c.za ? row('Zeitausgleich' + infoI('za'), plural(c.za, 'Tag', 'Tage'), c.zaMin) : '') +
+    '</tbody><tfoot><tr><th>Gesamt' + infoI('gesamt') + '</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
   if (!c.noCycle) {
     h += '<h3 class="sub">Soll-Ist-Vergleich</h3><table class="sumtab"><tbody>' +
-      row('Soll ganzer Monat', plural(c.sollDays, 'Arbeitstag', 'Arbeitstage'), c.soll) +
-      (c.phase === 'current' ? row('Soll bis heute', '', c.sollToDate) + row('Ist bis heute', '', c.istToDate) : row('Ist', '', c.total)) +
-      '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
+      row('Soll ganzer Monat' + infoI('soll'), plural(c.sollDays, 'Arbeitstag', 'Arbeitstage'), c.soll) +
+      (c.phase === 'current' ? row('Soll bis heute', '', c.sollToDate) + row('Ist bis heute' + infoI('ist'), '', c.istToDate) : row('Ist' + infoI('ist'), '', c.total)) +
+      '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + infoI('differenz') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
       '<p class="small muted">Soll: ' + fmtH(c.sollPerDay) + '\u00a0h je Arbeitstag Montag bis Freitag (Wochenstunden ÷ 5), Feiertage ausgenommen. Ist: gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich.</p>';
   }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
@@ -147,11 +147,11 @@ function summaryPanel(c) {
   return h + '</section>';
 }
 function leaveBox(L, ot) {
-  var h = '<div class="leavebox"><div><span>Urlaub übrig</span><b class="' + (L.u_left < 0 ? 'neg' : '') + '">' + daysText(L.u_left) + '</b>' +
+  var h = '<div class="leavebox"><div><span>Urlaub übrig' + infoI('u_left') + '</span><b class="' + (L.u_left < 0 ? 'neg' : '') + '">' + daysText(L.u_left) + '</b>' +
     '<small>' + (L.vac_per_year != null ? fmtDays(L.vac_per_year) + ' Tage pro Arbeitsjahr' : 'Kein Urlaubsanspruch hinterlegt') + (L.u_used ? ' · ' + daysText(L.u_used) + ' genommen oder geplant' : '') + '</small></div>' +
-    '<div><span>Zeitausgleich übrig</span><b class="' + (L.za_left < 0 ? 'neg' : '') + '">' + daysText(L.za_left) + '</b>' +
+    '<div><span>Zeitausgleich übrig' + infoI('za_left') + '</span><b class="' + (L.za_left < 0 ? 'neg' : '') + '">' + daysText(L.za_left) + '</b>' +
     '<small>' + daysText(L.za_total) + ' gutgeschrieben' + (L.za_used ? ' · ' + daysText(L.za_used) + ' genommen' : '') + '</small></div>' +
-    (ot && !ot.no_cycle ? '<div><span>Überstunden-Konto</span><b class="' + diffCls(ot.balance_min) + '">' + fmtSigned(ot.balance_min) + '\u00a0h</b>' +
+    (ot && !ot.no_cycle ? '<div><span>Überstunden-Konto' + infoI('ot') + '</span><b class="' + diffCls(ot.balance_min) + '">' + fmtSigned(ot.balance_min) + '\u00a0h</b>' +
       '<small>Stand ' + esc(fmtDay(ot.upto)) + (+ot.booked_h ? ' · davon ' + fmtSigned(Math.round(ot.booked_h * 60)) + ' h gebucht' : '') + '</small></div>' : '') + '</div>';
   return h + '<p class="small muted">Urlaub und Zeitausgleich: Stand heute. Urlaub wächst im ersten halben Jahr anteilig, danach gibt es den vollen Anspruch zu Beginn jedes Arbeitsjahres.' +
     (ot && !ot.no_cycle ? ' Überstunden-Konto: alle Differenzen seit ' + esc(fmtDay(ot.from)) + ' plus Buchungen vom Chef (z. B. Übertrag oder Auszahlung).' : '') + '</p>';
@@ -248,15 +248,15 @@ function dayDlg(opts) {
   }
   var kinds = ['w', 'f', 'ks', 'u', 'za'];
   openDlg('<form id="dayform" class="stack" novalidate>' + head + info +
-    '<div class="seg" role="radiogroup" aria-label="Art des Tages">' + kinds.map(function (c) {
+    '<p class="lbl">Art des Tages' + infoI('art') + '</p><div class="seg" role="radiogroup" aria-label="Art des Tages">' + kinds.map(function (c) {
       return '<label><input type="radio" name="t" id="day-t-' + c + '" value="' + c + '"' + (c === t ? ' checked' : '') + '><span>' + KIND[c] + '</span></label>';
     }).join('') + '</div>' +
-    '<div id="day-times" class="stack"><div class="two"><label class="lbl">von<input type="time" id="day-von" value="' + esc(base && base.von || '') + '"></label>' +
-    '<label class="lbl">bis<input type="time" id="day-bis" value="' + esc(base && base.bis || '') + '"></label></div>' +
-    '<label class="lbl">Pause in Minuten<input type="number" id="day-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (base && base.pause || 0) + '"></label>' +
+    '<div id="day-times" class="stack"><div class="two"><label class="lbl">von' + infoI('von') + '<input type="time" id="day-von" value="' + esc(base && base.von || '') + '"></label>' +
+    '<label class="lbl">bis' + infoI('bis') + '<input type="time" id="day-bis" value="' + esc(base && base.bis || '') + '"></label></div>' +
+    '<label class="lbl">Pause in Minuten' + infoI('pause') + '<input type="number" id="day-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (base && base.pause || 0) + '"></label>' +
     '<div class="row">' + [0, 15, 30, 45, 60].map(function (v) { return '<button type="button" class="btn sm" data-p="' + v + '">' + (v ? v + ' min' : 'keine') + '</button>'; }).join('') + '</div>' +
     '<div class="daysum"><span id="day-note" class="small">Tagessumme</span><b id="day-sum">–</b></div></div>' +
-    (opts.mode === 'request' ? '<label class="lbl">Begründung (für den Chef)<textarea id="day-reason" maxlength="300" placeholder="z. B. Eintragen vergessen">' + esc(req && req.status === 'pending' && req.note || '') + '</textarea></label>' : '') +
+    (opts.mode === 'request' ? '<label class="lbl">Begründung (für den Chef)' + infoI('nachtrag') + '<textarea id="day-reason" maxlength="300" placeholder="z. B. Eintragen vergessen">' + esc(req && req.status === 'pending' && req.note || '') + '</textarea></label>' : '') +
     '<p class="err" id="day-err"></p>' +
     '<div class="row">' +
       (opts.mode !== 'request' && e ? '<button type="button" class="btn danger" data-d="del">Löschen</button>' : '') +
@@ -384,8 +384,8 @@ function viewLogin() {
   if (dev) { setTimeout(function () { go('tablet'); }, 0); return spinner(); }
   return '<section class="panel card-login"><form id="loginform" class="stack" novalidate>' + brand() +
     '<p class="muted">Mit deinem Benutzernamen und deiner PIN anmelden. Die PIN ist deine Sozialversicherungsnummer.</p>' +
-    '<label class="lbl">Benutzername<input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="vorname.nachname" value="' + esc(LS.get('lastUser') || '') + '"></label>' +
-    '<label class="lbl">PIN (Sozialversicherungsnummer, 10 Ziffern)<input type="password" id="login-pin" inputmode="numeric" maxlength="12" autocomplete="current-password"></label>' +
+    '<label class="lbl">Benutzername' + infoI('username') + '<input type="text" id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="vorname.nachname" value="' + esc(LS.get('lastUser') || '') + '"></label>' +
+    '<label class="lbl">PIN (Sozialversicherungsnummer, 10 Ziffern)' + infoI('pin') + '<input type="password" id="login-pin" inputmode="numeric" maxlength="12" autocomplete="current-password"></label>' +
     '<p class="err" id="login-err"></p>' +
     '<button class="btn primary" id="login-ok">Anmelden</button>' +
     '<p class="muted small">Die Nummer steht auf deiner e-card. Klappt die Anmeldung nicht, frag den Chef.</p></form></section>' +
@@ -445,10 +445,109 @@ function reqByDate(list) {
 }
 var LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-label="gesperrt"><path fill="currentColor" d="M4 7V5a4 4 0 1 1 8 0v2h.5A1.5 1.5 0 0 1 14 8.5v5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7H4Zm2 0h4V5a2 2 0 1 0-4 0v2Z"/></svg>';
 
+
+/* ================================================================ Hilfe
+   Ein Text pro Feld. Erscheint beim grauen i-Symbol (Maus darüber oder antippen) und gesammelt auf der Hilfe-Seite. */
+var HELP_GROUPS = [
+  ['anm', 'Anmeldung', false], ['tag', 'Einen Tag eintragen', false], ['abr', 'Monatsabrechnung und Konten', false],
+  ['todo', 'Chef: Zu erledigen', true], ['mon', 'Chef: Monatsübersicht', true], ['ma', 'Chef: Mitarbeiter anlegen und bearbeiten', true],
+  ['kto', 'Chef: Urlaub, Zeitausgleich und Überstunden buchen', true], ['set', 'Chef: Einstellungen', true]
+];
+var HELP = {
+  username: ['anm', 'Benutzername', 'Dein persönlicher Name zum Anmelden, z. B. „max.muster“. Du bekommst ihn vom Chef. Groß- und Kleinschreibung ist egal.'],
+  pin: ['anm', 'PIN', 'Deine PIN ist deine Sozialversicherungsnummer (10 Ziffern, steht auf der e-card). Nach 5 falschen Versuchen ist das Konto 15 Minuten gesperrt, nach 10 bis ein Chef die Sperre aufhebt.'],
+  art: ['tag', 'Art des Tages', 'Arbeit: mit Beginn, Ende und Pause. Frei: kein Dienst. Krankenstand, Urlaub und Zeitausgleich: ganzer Tag, die Stunden rechnet die App laut Arbeitszyklus.'],
+  von: ['tag', 'von', 'Beginn des Dienstes. Ein Dienst über Mitternacht (z. B. 16:00 bis 02:00) wird beim Tag eingetragen, an dem er beginnt.'],
+  bis: ['tag', 'bis', 'Ende des Dienstes. Liegt es vor dem Beginn, rechnet die App automatisch mit dem Folgetag. Darf zuerst leer bleiben und später ergänzt werden.'],
+  pause: ['tag', 'Pause', 'Unbezahlte Pause in Minuten. Sie wird von der Dienstzeit abgezogen.'],
+  tagessumme: ['tag', 'Stunden (Tagessumme)', 'Dienstzeit von „von“ bis „bis“ minus Pause. Bei Krankenstand, Urlaub und Zeitausgleich die gutgeschriebenen Stunden, „–“ wenn der Tag nicht zählt.'],
+  sperre: ['tag', 'Sperre um 10 Uhr', 'Jeder Tag kann bis zum Folgetag 10:00 Uhr eingetragen und geändert werden. Danach ist er gesperrt. Dann tippst du ihn an und schickst einen Nachtrag an den Chef.'],
+  nachtrag: ['tag', 'Nachtrag und Begründung', 'Für gesperrte Tage. Der Chef sieht deine Angaben und die Begründung und gibt sie frei oder lehnt ab. Erst nach der Freigabe zählt der Tag.'],
+  gearbeitet: ['abr', 'Gearbeitet', 'Anzahl der Tage mit Dienst und die Summe der Dienststunden in diesem Monat. Dienste ohne Ende sind noch nicht dabei.'],
+  feiertage: ['abr', 'An Feiertagen gearbeitet', 'Nur gesetzliche Feiertage, an denen ein Dienst eingetragen ist, mit deren Stunden. Feiertage sind in der Liste gelb.'],
+  ks: ['abr', 'Krankenstand', 'Alle Krankenstandstage des Monats. Stunden gibt es pro Tag laut Arbeitszyklus (Wochenstunden ÷ Arbeitstage), höchstens für so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.'],
+  urlaub: ['abr', 'Urlaub', 'Urlaubstage, die vom Urlaubskonto abgezogen werden, mit den gutgeschriebenen Stunden. Wie beim Krankenstand zählen pro Woche höchstens so viele Tage wie im Zyklus. Urlaub an einem Feiertag zählt nicht.'],
+  za: ['abr', 'Zeitausgleich', 'Freie Tage aus dem Zeitausgleich-Guthaben. Sie bekommen die Tagesstunden laut Zyklus gutgeschrieben und werden vom Guthaben abgezogen.'],
+  gesamt: ['abr', 'Gesamt / Ist', 'Gearbeitete Stunden plus die gutgeschriebenen Stunden für Krankenstand, Urlaub und Zeitausgleich.'],
+  soll: ['abr', 'Soll', 'Die Stunden, die laut Arbeitszyklus zu leisten sind: Wochenstunden ÷ 5 für jeden Montag bis Freitag, Feiertage ausgenommen, ab dem Eintritt. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
+  ist: ['abr', 'Ist', 'Gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich. Im laufenden Monat nur bis heute.'],
+  differenz: ['abr', 'Differenz', 'Ist minus Soll. Plus heißt mehr gearbeitet als vorgesehen, minus weniger. Im laufenden Monat wird nur bis heute verglichen.'],
+  u_left: ['abr', 'Urlaub übrig', 'Resturlaub in Arbeitstagen, Stand heute. Im ersten halben Jahr wächst der Urlaub anteilig, danach gibt es den vollen Jahresanspruch, ab dem zweiten Jahr jeweils am Jahrestag des Eintritts. Bereits eingetragener Urlaub ist abgezogen. Mehr als übrig ist kann man nicht eintragen.'],
+  za_left: ['abr', 'Zeitausgleich übrig', 'Vom Chef gutgeschriebene Zeitausgleich-Tage minus die genommenen. Mehr als übrig ist kann man nicht eintragen.'],
+  ot: ['abr', 'Überstunden-Konto', 'Alle monatlichen Differenzen (Ist minus Soll) seit dem Stichtag plus Buchungen vom Chef, z. B. Übertrag, Auszahlung oder Umwandlung in Zeitausgleich. Plus = Überstunden, minus = Minusstunden.'],
+  t_nachtraege: ['todo', 'Nachträge zur Freigabe', 'Mitarbeiter haben einen gesperrten Tag nachgetragen. Freigeben übernimmt die Angaben in die Liste, Ablehnen nicht. Die Notiz sieht der Mitarbeiter.'],
+  t_offen: ['todo', 'Dienste ohne Ende', 'Dienste, bei denen nur der Beginn eingetragen ist und der Tag schon gesperrt ist. Mit „Ende eintragen“ ergänzt der Chef die Uhrzeit.'],
+  t_gesperrt: ['todo', 'Gesperrte Konten', 'Nach zu vielen falschen PINs ist das Konto gesperrt. „Sperre aufheben“ gibt es wieder frei.'],
+  t_chefs: ['todo', 'Neue Chef-Konten', 'Neu angelegte Chef-Konten warten auf Freigabe durch einen Superadmin, bevor sie etwas sehen.'],
+  m_arbeitstage: ['mon', 'Arbeitstage', 'Tage mit abgeschlossenem Dienst in diesem Monat.'],
+  m_stunden: ['mon', 'Arbeitsstunden', 'Summe der gearbeiteten Stunden ohne Krankenstand, Urlaub und Zeitausgleich.'],
+  m_letzter: ['mon', 'Letzter Eintrag', 'Der letzte Tag, für den die Person etwas eingetragen hat. Hilft, vergessene Einträge zu sehen.'],
+  name: ['ma', 'Vor- und Nachname', 'So erscheint die Person in Listen, auf dem Tablet und in der Excel-Datei.'],
+  username_new: ['ma', 'Benutzername', 'Wird aus dem Namen vorgeschlagen und kann geändert werden. Nur Kleinbuchstaben, Ziffern, Punkt, Minus und _. Später nicht mehr änderbar.'],
+  svnr: ['ma', 'Sozialversicherungsnummer', 'Ist die PIN der Person. Die App prüft die Prüfziffer. Gespeichert wird nur verschlüsselt, danach ist die Nummer nirgends mehr sichtbar. Bei einem Tippfehler „SV-Nummer ändern“ verwenden.'],
+  tage: ['ma', 'Arbeitstage pro Woche', 'An wie vielen Tagen pro Woche die Person laut Vertrag arbeitet. Bestimmt die Stunden pro Krankenstands-, Urlaubs- und Zeitausgleichstag und wie viele solche Tage pro Woche zählen.'],
+  stunden: ['ma', 'Stunden pro Woche', 'Vereinbarte Wochenstunden. Daraus ergeben sich das Soll (÷ 5 je Werktag) und die Stunden pro Krankenstands- oder Urlaubstag (÷ Arbeitstage).'],
+  alt: ['ma', 'Wechselsystem', 'Für Personen mit Sommer- und Winterzyklus. In den angetippten Monaten gelten die Tage und Stunden darunter, in den anderen der Zyklus oben. Beispiel: Nov–Mär 4 Tage / 32 h, sonst 5 Tage / 40 h.'],
+  eintritt: ['ma', 'Eintrittsdatum', 'Erster Arbeitstag. Ab hier zählen Soll und Urlaubsanspruch. Daran hängt das Arbeitsjahr für den Urlaub.'],
+  urlaubstage: ['ma', 'Urlaubstage pro Arbeitsjahr', 'Urlaubsanspruch in Arbeitstagen. Bei 5 Tagen pro Woche meist 25 (5 Wochen), nach 25 Dienstjahren 30.'],
+  resturlaub_heute: ['ma', 'Resturlaub heute', 'Nur für Personen, die schon länger da sind: der Urlaub, der heute noch offen ist (aus der Lohnverrechnung). Die App rechnet dann ab heute weiter. Leer lassen, wenn sie ab dem Eintrittsdatum rechnen soll.'],
+  za_start: ['ma', 'Zeitausgleich-Guthaben', 'Zeitausgleich-Tage, die die Person beim Anlegen schon gut hat. Später unter „Urlaub, ZA & Überstunden“ buchen.'],
+  stichtag: ['ma', 'Stichtag', 'Ab diesem Tag führt die App Urlaubskonto und Überstunden-Konto. Ältere Einträge zählen dafür nicht. Meist der Tag, an dem die Person in die App übernommen wurde.'],
+  resturlaub_stichtag: ['ma', 'Resturlaub am Stichtag', 'Der Urlaub, der am Stichtag noch offen war. Darauf rechnet die App den weiteren Anspruch und zieht genommenen Urlaub ab.'],
+  b_art: ['kto', 'Was wird gebucht', 'Zeitausgleich und Urlaub in Tagen, Überstunden in Stunden. Damit lassen sich Guttage vergeben, Konten korrigieren oder Überstunden übertragen, auszahlen oder in Zeitausgleich umwandeln.'],
+  b_menge: ['kto', 'Tage bzw. Stunden', 'Positiv schreibt gut, negativ zieht ab. Beispiel Umwandlung: −8 Überstunden und +1 Zeitausgleich.'],
+  b_notiz: ['kto', 'Notiz', 'Wofür die Buchung ist, z. B. „Überstunden Lese“ oder „ausbezahlt mit Novemberlohn“. Steht dauerhaft bei der Buchung, mit Name und Uhrzeit.'],
+  sicherung: ['set', 'Sicherung', 'Lädt alle Daten als Datei herunter. Mindestens einmal im Monat machen und an zwei Orten aufheben.'],
+  tablets: ['set', 'Betriebs-Tablets', 'Ein Gerät, auf dem alle Namen als Kacheln erscheinen. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe abgemeldet, Chefs nach 5 Minuten.'],
+  chefs: ['set', 'Chefs', 'Chefs dürfen alles außer andere Chefs verwalten. Superadmins können zusätzlich Chefs freischalten, entfernen und zum Superadmin machen.']
+};
+function infoI(k) {
+  var e = HELP[k]; if (!e) return '';
+  return '<span class="info" role="button" tabindex="0" data-help="' + k + '" aria-label="Erklärung: ' + esc(e[1]) + '"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.8" r="1" fill="currentColor"/><path d="M8 7.2v4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>';
+}
+var tipEl = null, tipFor = null;
+function hideTip() { if (tipEl) tipEl.remove(); tipEl = null; tipFor = null; }
+function showTip(el) {
+  var e = HELP[el.getAttribute('data-help')]; if (!e) return;
+  hideTip(); tipFor = el;
+  tipEl = document.createElement('div'); tipEl.className = 'tip'; tipEl.setAttribute('role', 'tooltip');
+  tipEl.innerHTML = '<b>' + esc(e[1]) + '</b>' + esc(e[2]);
+  (dlg.open ? dlg : document.body).appendChild(tipEl);
+  var r = el.getBoundingClientRect(), w = Math.min(300, window.innerWidth - 24);
+  tipEl.style.width = w + 'px';
+  var left = Math.max(12, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 12));
+  var top = r.bottom + 8;
+  if (top + tipEl.offsetHeight > window.innerHeight - 8) top = Math.max(8, r.top - tipEl.offsetHeight - 8);
+  tipEl.style.left = left + 'px'; tipEl.style.top = top + 'px';
+}
+var canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+document.addEventListener('click', function (ev) {
+  var i = ev.target.closest && ev.target.closest('[data-help]');
+  if (i) { ev.preventDefault(); ev.stopPropagation(); if (tipFor === i && !canHover) hideTip(); else showTip(i); return; }
+  if (tipEl && !ev.target.closest('.tip')) hideTip();
+}, true);
+document.addEventListener('keydown', function (ev) {
+  if (ev.key === 'Escape' && tipEl) { ev.preventDefault(); ev.stopPropagation(); hideTip(); return; }
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches && ev.target.matches('[data-help]')) { ev.preventDefault(); ev.stopPropagation(); tipFor === ev.target ? hideTip() : showTip(ev.target); }
+}, true);
+if (canHover) {
+  document.addEventListener('mouseover', function (ev) { var i = ev.target.closest && ev.target.closest('[data-help]'); if (i && i !== tipFor) showTip(i); });
+  document.addEventListener('mouseout', function (ev) { var i = ev.target.closest && ev.target.closest('[data-help]'); if (i && !i.contains(ev.relatedTarget)) hideTip(); });
+}
+window.addEventListener('scroll', hideTip, true);
+window.addEventListener('resize', hideTip);
+function helpHtml(chef) {
+  return HELP_GROUPS.filter(function (g) { return chef || !g[2]; }).map(function (g) {
+    return '<section class="panel helpsec"><h2>' + esc(g[1]) + '</h2><dl>' + Object.keys(HELP).filter(function (k) { return HELP[k][0] === g[0]; }).map(function (k) {
+      return '<dt>' + esc(HELP[k][1]) + '</dt><dd>' + esc(HELP[k][2]) + '</dd>';
+    }).join('') + '</dl></section>';
+  }).join('');
+}
+
 /* Monatstabelle. mode 'emp' (Sperre gilt) oder 'chef' (alles änderbar) */
 function sheetTable(entries, requests, mode, today, editable, c) {
   var E = mapBy(entries), R = reqByDate(requests), H = holidays(st.y), ed = mapBy(editable || []);
-  var h = '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Std.</th><th class="st noprint"><span class="printonly"></span></th></tr></thead><tbody>';
+  var h = '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Std.' + infoI('tagessumme') + '</th><th class="st noprint"><span class="printonly"></span></th></tr></thead><tbody>';
   for (var d = 1; d <= daysIn(st.y, st.m); d++) {
     var k = ymd(st.y, st.m, d), wd = dateObj(k).getDay(), x = E[k], r = R[k], cls = [];
     if (H[k]) cls.push('hol'); else if (wd === 0) cls.push('sun');
@@ -497,7 +596,7 @@ function viewEmp() {
   if (pend) h += '<div class="notice"><span>' + pend + (pend === 1 ? ' Nachtrag wartet' : ' Nachträge warten') + ' auf die Freigabe vom Chef.</span></div>';
   h += '<div class="row between">' + monthNav() + '</div>';
   h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable, calcMonth(d.entries, d, st.y, st.m));
-  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KS/Urlaub/ZA: gutgeschriebene Stunden, „–“ = zählt nicht</span></div>';
+  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)' + infoI('sperre') + '</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KS/Urlaub/ZA: gutgeschriebene Stunden, „–“ = zählt nicht</span></div>';
   return h;
 }
 
@@ -518,11 +617,12 @@ function empDay(date) {
 
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
-    '<button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
+    '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
     if (d === 'no') closeDlg();
     else if (d === 'out') empSignedOut('Abgemeldet');
+    else if (d === 'help') { openDlg('<div class="stack helpdlg"><h2>Hilfe</h2>' + helpHtml(false) + '<button class="btn" data-d="no">Schließen</button></div>'); }
   };
 }
 /* Tablet: nach kurzer Zeit ohne Eingabe abmelden */
@@ -622,7 +722,7 @@ function monthsText(ms) {
 }
 function altFields(p, e) {
   var on = !!(e && e.alt_months && e.alt_months.length), ms = on ? e.alt_months : [11, 12, 1, 2, 3];
-  return '<label class="check"><input type="checkbox" id="' + p + '-alt"' + (on ? ' checked' : '') + '> Wechselsystem: in bestimmten Monaten ein anderer Zyklus</label>' +
+  return '<label class="check"><input type="checkbox" id="' + p + '-alt"' + (on ? ' checked' : '') + '> Wechselsystem: in bestimmten Monaten ein anderer Zyklus' + infoI('alt') + '</label>' +
     '<div id="' + p + '-altbox" class="stack altbox"' + (on ? '' : ' hidden') + '><div class="months">' + MON.map(function (n, i) {
       return '<label><input type="checkbox" name="' + p + '-m" value="' + (i + 1) + '"' + (ms.indexOf(i + 1) >= 0 ? ' checked' : '') + '><span>' + n.slice(0, 3) + '</span></label>';
     }).join('') + '</div>' +
@@ -660,7 +760,7 @@ function viewChef() {
   if (!d) return h + spinner();
   if (st.sheetEmp) return h + chefSheet();
   var n = todoCount(d);
-  var tabs = [['todo', 'Zu erledigen', n], ['month', 'Monat'], ['people', 'Mitarbeiter'], ['settings', 'Einstellungen']];
+  var tabs = [['todo', 'Zu erledigen', n], ['month', 'Monat'], ['people', 'Mitarbeiter'], ['settings', 'Einstellungen'], ['help', 'Hilfe']];
   h += '<nav class="tabs noprint" role="tablist">' + tabs.map(function (t) {
     return '<button class="tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[2] ? ' <span class="badge">' + t[2] + '</span>' : '') + '</button>';
   }).join('') + '</nav>';
@@ -668,6 +768,7 @@ function viewChef() {
   if (st.tab === 'todo') h += chefTodo(d);
   else if (st.tab === 'month') h += chefMonth(d);
   else if (st.tab === 'people') h += chefPeople(d);
+  else if (st.tab === 'help') h += '<p class="muted">Erklärungen zu allen Feldern. Dieselben Texte erscheinen beim grauen i-Symbol neben den Feldern.</p>' + helpHtml(true);
   else h += chefSettings(d);
   return h;
 }
@@ -678,7 +779,7 @@ function chefTodo(d) {
     '<div class="kpi' + (d.open_shifts.length ? ' alert' : '') + '"><b>' + d.open_shifts.length + '</b><span>Dienste ohne Ende</span></div>' +
     '<div class="kpi"><b>' + d.employees.filter(function (e) { return e.active; }).length + '</b><span>aktive Mitarbeiter</span></div></div>';
 
-  h += '<section class="panel"><h2>Nachträge zur Freigabe</h2>';
+  h += '<section class="panel"><h2>Nachträge zur Freigabe' + infoI('t_nachtraege') + '</h2>';
   if (!d.pending.length) h += '<p class="muted">Keine offenen Anträge.</p>';
   else h += '<div>' + d.pending.map(function (r) {
     var cur = r.current;
@@ -690,7 +791,7 @@ function chefTodo(d) {
   }).join('') + '</div>';
   h += '</section>';
 
-  h += '<section class="panel"><h2>Dienste ohne Ende</h2><p class="muted small">Beginn ist eingetragen, das Ende fehlt und der Tag ist schon gesperrt. Antippen zum Ergänzen.</p>';
+  h += '<section class="panel"><h2>Dienste ohne Ende' + infoI('t_offen') + '</h2><p class="muted small">Beginn ist eingetragen, das Ende fehlt und der Tag ist schon gesperrt. Antippen zum Ergänzen.</p>';
   if (!d.open_shifts.length) h += '<p class="muted">Alles vollständig.</p>';
   else h += '<div class="list">' + d.open_shifts.map(function (o) {
     return '<div><span class="name"><b>' + esc(empName(o.employee_id)) + '</b><small>' + esc(fmtDayLong(o.date)) + ' · Beginn ' + esc(o.von) + '</small></span>' +
@@ -698,9 +799,9 @@ function chefTodo(d) {
   }).join('') + '</div>';
   h += '</section>';
 
-  if (lockedEmps.length) h += '<section class="panel"><h2>Gesperrte Konten</h2><p class="muted small">Zu viele falsche Anmeldeversuche. Wenn es wirklich die Person selbst war (z. B. vertippt), die Sperre aufheben. Sonst lieber nachfragen.</p><div class="list">' +
+  if (lockedEmps.length) h += '<section class="panel"><h2>Gesperrte Konten' + infoI('t_gesperrt') + '</h2><p class="muted small">Zu viele falsche Anmeldeversuche. Wenn es wirklich die Person selbst war (z. B. vertippt), die Sperre aufheben. Sonst lieber nachfragen.</p><div class="list">' +
     lockedEmps.map(function (e) { return '<div><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + '</small></span><button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button></div>'; }).join('') + '</div></section>';
-  if (waitingChefs.length) h += '<section class="panel"><h2>Neue Chef-Konten</h2><div class="list">' +
+  if (waitingChefs.length) h += '<section class="panel"><h2>Neue Chef-Konten' + infoI('t_chefs') + '</h2><div class="list">' +
     waitingChefs.map(function (c) { return '<div><span class="name"><b>' + esc(c.email) + '</b></span><button class="btn sm danger" data-chefdel="' + c.user_id + '">Ablehnen</button><button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button></div>'; }).join('') + '</div></section>';
 
   if (d.recent_decisions.length) h += '<section class="panel"><h3>Zuletzt entschieden</h3><div class="list">' + d.recent_decisions.slice(0, 8).map(function (r) {
@@ -714,7 +815,7 @@ function chefMonth(d) {
   var S = sums(d), tot = 0, q = st.q.toLowerCase();
   var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
   var h = '<div class="row between">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
-  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage</th><th class="num">Arbeits&shy;stunden</th><th class="num">Feiertage gearb.</th><th class="num">KS</th><th class="num">Urlaub</th><th class="num">ZA</th><th class="num">Ist</th><th class="num">Soll</th><th class="num">Differenz</th><th class="num">Überstd.-Konto</th><th class="noprint">Letzter Eintrag</th></tr></thead><tbody>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KS' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
   if (!emps.length) h += '<tr><td colspan="12" class="muted">Keine Mitarbeiter.</td></tr>';
   var cur = false;
   function dh(cnt, min) { return cnt ? cnt + ' <span class="small muted">(' + fmtH(min) + ')</span>' : '–'; }
@@ -799,14 +900,14 @@ function perDayText(days, hours) {
 function editEmpDlg(e) {
   var L = e.leave || {};
   openDlg('<form class="stack" id="edform"><h2>' + esc(e.name) + ' bearbeiten</h2>' +
-    '<label class="lbl">Vor- und Nachname<input type="text" id="ed-name" maxlength="60" autocomplete="off" value="' + esc(e.name) + '"></label>' +
-    '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
-    '<label class="lbl">Stunden pro Woche<input type="number" id="ed-hours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (e.hours_per_week != null ? +e.hours_per_week : 40) + '"></label></div>' +
+    '<label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="ed-name" maxlength="60" autocomplete="off" value="' + esc(e.name) + '"></label>' +
+    '<div class="two"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
+    '<label class="lbl">Stunden pro Woche' + infoI('stunden') + '<input type="number" id="ed-hours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (e.hours_per_week != null ? +e.hours_per_week : 40) + '"></label></div>' +
     '<p class="small muted" id="ed-perday"></p>' + altFields('ed', e) + '<p class="small muted">Eine Änderung des Zyklus gilt für alle Monate, auch für bereits vergangene.</p>' +
-    '<div class="two"><label class="lbl">Eintrittsdatum<input type="date" id="ed-entry" value="' + esc(L.entry_date || '') + '"></label>' +
-    '<label class="lbl">Urlaubstage pro Arbeitsjahr<input type="number" id="ed-vac" min="0" max="60" step="0.5" inputmode="decimal" value="' + (L.vac_per_year != null ? +L.vac_per_year : 25) + '"></label></div>' +
-    '<div class="two"><label class="lbl">Urlaub rechnen ab (Stichtag)<input type="date" id="ed-from" value="' + esc(L.leave_from || '') + '"></label>' +
-    '<label class="lbl">Resturlaub am Stichtag (Tage)<input type="number" id="ed-open" step="0.5" inputmode="decimal" value="' + (+L.vac_open || 0) + '"></label></div>' +
+    '<div class="two"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="ed-entry" value="' + esc(L.entry_date || '') + '"></label>' +
+    '<label class="lbl">Urlaubstage pro Arbeitsjahr' + infoI('urlaubstage') + '<input type="number" id="ed-vac" min="0" max="60" step="0.5" inputmode="decimal" value="' + (L.vac_per_year != null ? +L.vac_per_year : 25) + '"></label></div>' +
+    '<div class="two"><label class="lbl">Urlaub rechnen ab (Stichtag)' + infoI('stichtag') + '<input type="date" id="ed-from" value="' + esc(L.leave_from || '') + '"></label>' +
+    '<label class="lbl">Resturlaub am Stichtag (Tage)' + infoI('resturlaub_stichtag') + '<input type="number" id="ed-open" step="0.5" inputmode="decimal" value="' + (+L.vac_open || 0) + '"></label></div>' +
     '<p class="err" id="ed-err"></p>' +
     '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
   var dd = document.getElementById('ed-days'), hh = document.getElementById('ed-hours'), pd = document.getElementById('ed-perday');
@@ -835,10 +936,10 @@ function leaveDlg(e) {
   rpc('chef_leave', { p_emp: e.id }).then(function (d) {
     if (!dlg.open) return;
     openDlg('<form class="stack" id="lvform"><h2>Konten: ' + esc(e.name) + '</h2>' + leaveBox(d.leave, d.ot) +
-      '<h3>Gutschrift oder Korrektur buchen</h3>' +
+      '<h3>Gutschrift oder Korrektur buchen' + infoI('b_art') + '</h3>' +
       '<div class="seg seg3"><label><input type="radio" name="lk" value="za" checked><span>Zeitausgleich</span></label><label><input type="radio" name="lk" value="u"><span>Urlaub</span></label><label><input type="radio" name="lk" value="ot"><span>Überstunden</span></label></div>' +
-      '<div class="two"><label class="lbl"><span id="lv-unit">Tage</span> (minus zum Abziehen)<input type="number" id="lv-days" step="0.25" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
-      '<label class="lbl">Notiz<input type="text" id="lv-note" maxlength="120" placeholder="z. B. Überstunden Lese"></label></div><p class="err" id="lv-err"></p>' +
+      '<div class="two"><label class="lbl"><span id="lv-unit">Tage</span> (minus zum Abziehen)' + infoI('b_menge') + '<input type="number" id="lv-days" step="0.25" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
+      '<label class="lbl">Notiz' + infoI('b_notiz') + '<input type="text" id="lv-note" maxlength="120" placeholder="z. B. Überstunden Lese"></label></div><p class="err" id="lv-err"></p>' +
       '<div class="row"><button type="button" class="btn grow" data-d="no">Schließen</button><button class="btn primary grow">Buchen</button></div>' +
       '<h3>Bisherige Buchungen</h3>' + (d.adjust.length ? '<div class="hist">' + d.adjust.map(function (a) {
         return '<div><b>' + (a.days > 0 ? '+' : '') + esc(fmtDays(a.days)) + ' ' + (a.kind === 'za' ? 'Tage ZA' : a.kind === 'ot' ? 'h Überstunden' : 'Tage Urlaub') + '</b> · ' + esc(stamp(a.at)) + ' · ' + esc(a.by) + (a.note ? '<br><span class="muted">' + esc(a.note) + '</span>' : '') + '</div>';
@@ -865,16 +966,16 @@ function chefPeople(d) {
   var q = st.q.toLowerCase();
   var list = d.employees.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0 || e.username.indexOf(q) >= 0; });
   return '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
-    '<div class="two"><label class="lbl">Vor- und Nachname<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
-    '<label class="lbl">Benutzername (wird vorgeschlagen)<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
-    '<label class="lbl">Sozialversicherungsnummer (= PIN)<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
-    '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
-    '<label class="lbl">Stunden pro Woche<input type="number" id="add-hours" min="1" max="80" step="0.5" value="40" inputmode="decimal"></label></div>' +
+    '<div class="two"><label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
+    '<label class="lbl">Benutzername (wird vorgeschlagen)' + infoI('username_new') + '<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
+    '<label class="lbl">Sozialversicherungsnummer (= PIN)' + infoI('svnr') + '<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
+    '<div class="two"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
+    '<label class="lbl">Stunden pro Woche' + infoI('stunden') + '<input type="number" id="add-hours" min="1" max="80" step="0.5" value="40" inputmode="decimal"></label></div>' +
     '<p class="small muted" id="add-perday">' + perDayText(5, 40) + '</p>' + altFields('add', null) +
-    '<div class="two"><label class="lbl">Eintrittsdatum<input type="date" id="add-entry" value="' + d.today + '"></label>' +
-    '<label class="lbl">Urlaubstage pro Arbeitsjahr<input type="number" id="add-vac" min="0" max="60" step="0.5" value="25" inputmode="decimal"></label></div>' +
-    '<div class="two"><label class="lbl">Resturlaub heute (Tage)<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
-    '<label class="lbl">Zeitausgleich-Guthaben (Tage)<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
+    '<div class="two"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="add-entry" value="' + d.today + '"></label>' +
+    '<label class="lbl">Urlaubstage pro Arbeitsjahr' + infoI('urlaubstage') + '<input type="number" id="add-vac" min="0" max="60" step="0.5" value="25" inputmode="decimal"></label></div>' +
+    '<div class="two"><label class="lbl">Resturlaub heute (Tage)' + infoI('resturlaub_heute') + '<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
+    '<label class="lbl">Zeitausgleich-Guthaben (Tage)' + infoI('za_start') + '<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
     '<p class="small muted">Resturlaub nur ausfüllen, wenn die Person schon länger da ist: Dann rechnet die App ab heute mit diesem Wert weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum.</p>' +
     '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
     '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
@@ -892,15 +993,15 @@ function chefPeople(d) {
 
 function chefSettings(d) {
   var dev = LS.get('device');
-  return '<section class="panel"><h2>Sicherung</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
+  return '<section class="panel"><h2>Sicherung' + infoI('sicherung') + '</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
     '<p class="small">Letzte Sicherung: <b>' + (d.last_backup ? esc(stamp(d.last_backup.at)) + ' · ' + esc(d.last_backup.by) : 'noch keine') + '</b></p>' +
     '<div class="row"><button class="btn primary" data-act="backup">Sicherung herunterladen</button></div></section>' +
-    '<section class="panel"><h2>Betriebs-Tablets</h2><p class="muted small">Auf einem freigeschalteten Tablet sieht man alle Namen als Kacheln. Mitarbeiter-Anmeldungen dort enden nach kurzer Zeit automatisch.</p>' +
+    '<section class="panel"><h2>Betriebs-Tablets' + infoI('tablets') + '</h2><p class="muted small">Auf einem freigeschalteten Tablet sieht man alle Namen als Kacheln. Mitarbeiter-Anmeldungen dort enden nach kurzer Zeit automatisch.</p>' +
     '<div class="list">' + (d.devices.length ? d.devices.map(function (x) {
       return '<div><span class="name"><b>' + esc(x.name) + '</b><small>seit ' + esc(stamp(x.created_at)) + '</small></span><button class="btn sm danger" data-devdel="' + esc(x.id) + '">Entfernen</button></div>';
     }).join('') : '<p class="muted">Noch kein Tablet freigeschaltet.</p>') + '</div>' +
     '<div class="row">' + (dev ? '<span class="chip ok">Dieses Gerät ist ein Betriebs-Tablet</span><button class="btn sm" data-act="dev-forget">Auf diesem Gerät beenden</button>' : '<button class="btn" data-act="dev-add">Dieses Gerät als Betriebs-Tablet einrichten</button>') + '</div></section>' +
-    '<section class="panel"><h2>Chefs</h2><p class="muted small">Weitere Chefs legen unter „Anmeldung für Chefs → Konto anlegen“ selbst ein Konto an. ' +
+    '<section class="panel"><h2>Chefs' + infoI('chefs') + '</h2><p class="muted small">Weitere Chefs legen unter „Anmeldung für Chefs → Konto anlegen“ selbst ein Konto an. ' +
     (d.is_admin ? 'Danach hier freigeben. <b>Chefs</b> können alles außer Chefs verwalten. <b>Superadmins</b> können zusätzlich Chefs freischalten, entfernen und zum Superadmin machen.'
                 : 'Freischalten kann sie nur ein Superadmin.') + '</p><div class="list">' +
     d.chefs.map(function (c) {
@@ -1010,7 +1111,7 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-newpin'))) {
     var e = empById(v);
     openDlg('<form class="stack" id="svform"><h2>SV-Nummer für ' + esc(e.name) + '</h2><p class="small muted">Nur nötig, wenn beim Anlegen ein Tippfehler passiert ist. Alle Anmeldungen dieser Person werden beendet.</p>' +
-      '<label class="lbl">Sozialversicherungsnummer<input type="text" id="sv-val" inputmode="numeric" maxlength="12" autocomplete="off"></label><p class="err" id="sv-err"></p>' +
+      '<label class="lbl">Sozialversicherungsnummer' + infoI('svnr') + '<input type="text" id="sv-val" inputmode="numeric" maxlength="12" autocomplete="off"></label><p class="err" id="sv-err"></p>' +
       '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
     dlg.onclick = function (ev2) { if (ev2.target.closest('[data-d=no]')) closeDlg(); };
     document.getElementById('svform').onsubmit = function (ev2) {
