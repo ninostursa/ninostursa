@@ -1,6 +1,6 @@
 // Lädt die App bevorzugt aus dem Netz (immer aktuell) und nur ohne Verbindung aus dem Zwischenspeicher.
 // Daten von Supabase werden nie zwischengespeichert.
-var CACHE = 'stundenliste-v9';
+var CACHE = 'stundenliste-v10';
 var SHELL = ['./', 'index.html', 'style.css', 'app.js', 'config.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/logo.png', 'fonts/roboto-regular.woff2', 'fonts/roboto-condensed-700.woff2'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); }).then(function () { return self.skipWaiting(); }));

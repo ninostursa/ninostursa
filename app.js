@@ -132,10 +132,10 @@ function summaryPanel(c) {
     '</tbody><tfoot><tr><th>Gesamt' + infoI('gesamt') + '</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
   if (!c.noCycle) {
     h += '<h3 class="sub">Soll-Ist-Vergleich</h3><table class="sumtab"><tbody>' +
-      row('Soll ganzer Monat' + infoI('soll'), plural(c.sollDays, 'Arbeitstag', 'Arbeitstage'), c.soll) +
+      row('Soll ganzer Monat' + infoI('soll'), plural(c.sollDays, 'Werktag', 'Werktage') + ' × ' + fmtH(c.sollPerDay) + '\u00a0h', c.soll) +
       (c.phase === 'current' ? row('Soll bis heute', '', c.sollToDate) + row('Ist bis heute' + infoI('ist'), '', c.istToDate) : row('Ist' + infoI('ist'), '', c.total)) +
       '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + infoI('differenz') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
-      '<p class="small muted">Soll: ' + fmtH(c.sollPerDay) + '\u00a0h je Arbeitstag Montag bis Freitag (Wochenstunden ÷ 5), Feiertage ausgenommen. Ist: gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich.</p>';
+      '<p class="small muted">Soll: Die Wochenstunden werden gleichmäßig auf Montag bis Freitag verteilt (' + fmtH(c.sollPerDay) + '\u00a0h je Werktag), Feiertage ausgenommen. So ergibt jede volle Woche genau die vereinbarten Wochenstunden, egal an wie vielen Tagen tatsächlich gearbeitet wird. Ist: gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich.</p>';
   }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
   else
@@ -469,7 +469,7 @@ var HELP = {
   urlaub: ['abr', 'Urlaub', 'Urlaubstage, die vom Urlaubskonto abgezogen werden, mit den gutgeschriebenen Stunden. Wie beim Krankenstand zählen pro Woche höchstens so viele Tage wie im Zyklus. Urlaub an einem Feiertag zählt nicht.'],
   za: ['abr', 'Zeitausgleich', 'Freie Tage aus dem Zeitausgleich-Guthaben. Sie bekommen die Tagesstunden laut Zyklus gutgeschrieben und werden vom Guthaben abgezogen.'],
   gesamt: ['abr', 'Gesamt / Ist', 'Gearbeitete Stunden plus die gutgeschriebenen Stunden für Krankenstand, Urlaub und Zeitausgleich.'],
-  soll: ['abr', 'Soll', 'Die Stunden, die laut Arbeitszyklus zu leisten sind: Wochenstunden ÷ 5 für jeden Montag bis Freitag, Feiertage ausgenommen, ab dem Eintritt. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
+  soll: ['abr', 'Soll', 'Die Stunden, die laut Arbeitszyklus zu leisten sind: Wochenstunden ÷ 5 für jeden Werktag Montag bis Freitag, Feiertage ausgenommen, ab dem Eintritt. Das ist eine Rechengröße: Bei 3 Tagen / 24 h sind das 4,80 h je Werktag, also wieder 24 h pro volle Woche, egal an welchen Tagen gearbeitet wird. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
   ist: ['abr', 'Ist', 'Gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich. Im laufenden Monat nur bis heute.'],
   differenz: ['abr', 'Differenz', 'Ist minus Soll. Plus heißt mehr gearbeitet als vorgesehen, minus weniger. Im laufenden Monat wird nur bis heute verglichen.'],
   u_left: ['abr', 'Urlaub übrig', 'Resturlaub in Arbeitstagen, Stand heute. Im ersten halben Jahr wächst der Urlaub anteilig, danach gibt es den vollen Jahresanspruch, ab dem zweiten Jahr jeweils am Jahrestag des Eintritts. Bereits eingetragener Urlaub ist abgezogen. Mehr als übrig ist kann man nicht eintragen.'],
