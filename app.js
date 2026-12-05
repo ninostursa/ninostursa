@@ -61,7 +61,7 @@ function cycleFor(emp, k) {
 function calcMonth(entries, emp, y, m) {
   var base = cycleFor(emp, ymd(y, m, 1)), perDay = base.days && base.hours ? Math.round(base.hours * 60 / base.days) : 0;
   var r = { perDay: perDay, noCycle: !(emp && emp.days_per_week && emp.hours_per_week), cycle: cycleText(emp), credit: {}, workDays: 0, workMin: 0, open: 0, holDays: 0, holMin: 0,
-            ks: 0, ksMin: 0, u: 0, uMin: 0, za: 0, zaMin: 0, over: 0, holOff: 0, total: 0, leave: emp && emp.leave };
+            ks: 0, ksMin: 0, u: 0, uMin: 0, za: 0, zaMin: 0, over: 0, holOff: 0, total: 0, leave: emp && emp.leave, leaveDays: 0 };
   var weeks = {};
   entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
     var dt = dateObj(x.date), mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - (dt.getDay() + 6) % 7);
@@ -81,6 +81,7 @@ function calcMonth(entries, emp, y, m) {
         r.credit[x.date] = counted ? c : null;
         if (inM && x.kind === 'ks') r.ks++;  // Krankenstand: alle Tage zählen, Stunden nur innerhalb des Zyklus
         if (!inM || !counted) { if (inM) r.over++; return; }
+        r.leaveDays++;
         if (x.kind === 'ks') { r.ksMin += c; } else if (x.kind === 'u') { r.u++; r.uMin += c; } else { r.za++; r.zaMin += c; }
       } else if (x.kind === 'w' && inM) {
         if (!x.bis) { r.open++; return; }
@@ -93,13 +94,16 @@ function calcMonth(entries, emp, y, m) {
   // Soll: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt). Muss zu soll_minutes passen.
   var td = curToday(), first = ymd(y, m, 1), last = ymd(y, m, daysIn(y, m)), entry = emp && emp.leave && emp.leave.entry_date;
   var spd = base.hours ? Math.round(base.hours * 60 / 5) : 0;
-  r.soll = 0; r.sollToDate = 0; r.sollDays = 0; r.sollPerDay = spd;
+  r.soll = 0; r.sollToDate = 0; r.sollDays = 0; r.sollDaysToDate = 0; r.sollPerDay = spd;
   for (var dd = 1; dd <= daysIn(y, m); dd++) {
     var k = ymd(y, m, dd), wd = dateObj(k).getDay();
-    if (wd >= 1 && wd <= 5 && !isHoliday(k) && (!entry || k >= entry)) { r.soll += spd; r.sollDays++; if (k <= td) r.sollToDate += spd; }
+    if (wd >= 1 && wd <= 5 && !isHoliday(k) && (!entry || k >= entry)) { r.soll += spd; r.sollDays++; if (k <= td) { r.sollToDate += spd; r.sollDaysToDate++; } }
   }
   r.phase = last < td ? 'past' : first > td ? 'future' : 'current';
   r.istToDate = r.phase === 'current' ? istUpTo(r, entries, pre, td) : r.total;
+  // Tage: Soll-Arbeitstage = Werktage × Arbeitstage pro Woche ÷ 5; Ist-Tage = Dienste plus gerechnete KS/Urlaub/ZA-Tage
+  r.sollWorkDays = r.sollDays * (base.days || 0) / 5; r.sollWorkDaysToDate = r.sollDaysToDate * (base.days || 0) / 5;
+  r.istDays = r.workDays + r.leaveDays;
   r.diff = r.phase === 'current' ? r.istToDate - r.sollToDate : r.total - r.soll;
   r.ot = emp && emp.ot;
   return r;
@@ -110,14 +114,15 @@ function curToday() {
 }
 // Ist bis einschließlich heute (für den laufenden Monat)
 function istUpTo(r, entries, pre, td) {
-  var sum = 0;
+  var sum = 0; r.istDaysToDate = 0;
   entries.forEach(function (x) {
     if (x.date.slice(0, 8) !== pre || x.date > td) return;
-    if (x.kind === 'w' && x.bis) sum += minutesOf(x);
-    else if (typeof r.credit[x.date] === 'number') sum += r.credit[x.date];
+    if (x.kind === 'w' && x.bis) { sum += minutesOf(x); r.istDaysToDate++; }
+    else if (typeof r.credit[x.date] === 'number') { sum += r.credit[x.date]; r.istDaysToDate++; }
   });
   return sum;
 }
+function dayCount(v) { v = Math.round(v * 10) / 10; return fmtDays(v) + (v === 1 ? ' Arbeitstag' : ' Arbeitstage'); }
 function fmtSigned(min) { return (min > 0 ? '+' : min < 0 ? '−' : '±') + fmtH(Math.abs(min)); }
 function diffCls(min) { return min < 0 ? 'neg' : min > 0 ? 'pos' : ''; }
 function plural(v, one, many) { return v + ' ' + (v === 1 ? one : many); }
@@ -132,10 +137,11 @@ function summaryPanel(c) {
     '</tbody><tfoot><tr><th>Gesamt' + infoI('gesamt') + '</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
   if (!c.noCycle) {
     h += '<h3 class="sub">Soll-Ist-Vergleich</h3><table class="sumtab"><tbody>' +
-      row('Soll ganzer Monat' + infoI('soll'), plural(c.sollDays, 'Werktag', 'Werktage') + ' × ' + fmtH(c.sollPerDay) + '\u00a0h', c.soll) +
-      (c.phase === 'current' ? row('Soll bis heute', '', c.sollToDate) + row('Ist bis heute' + infoI('ist'), '', c.istToDate) : row('Ist' + infoI('ist'), '', c.total)) +
+      row('Soll ganzer Monat' + infoI('soll'), dayCount(c.sollWorkDays), c.soll) +
+      (c.phase === 'current' ? row('Soll bis heute', dayCount(c.sollWorkDaysToDate), c.sollToDate) + row('Ist bis heute' + infoI('ist'), dayCount(c.istDaysToDate), c.istToDate)
+                             : row('Ist' + infoI('ist'), dayCount(c.istDays), c.total)) +
       '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + infoI('differenz') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
-      '<p class="small muted">Soll: Die Wochenstunden werden gleichmäßig auf Montag bis Freitag verteilt (' + fmtH(c.sollPerDay) + '\u00a0h je Werktag), Feiertage ausgenommen. So ergibt jede volle Woche genau die vereinbarten Wochenstunden, egal an wie vielen Tagen tatsächlich gearbeitet wird. Ist: gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich.</p>';
+      '<p class="small muted">Soll: so viele Tage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind. Feiertage unter der Woche verringern das Soll. Weil ein Monat selten aus ganzen Wochen besteht, kann eine Kommazahl herauskommen. Ist: Dienste plus Krankenstand, Urlaub und Zeitausgleich.</p>';
   }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
   else
@@ -469,7 +475,7 @@ var HELP = {
   urlaub: ['abr', 'Urlaub', 'Urlaubstage, die vom Urlaubskonto abgezogen werden, mit den gutgeschriebenen Stunden. Wie beim Krankenstand zählen pro Woche höchstens so viele Tage wie im Zyklus. Urlaub an einem Feiertag zählt nicht.'],
   za: ['abr', 'Zeitausgleich', 'Freie Tage aus dem Zeitausgleich-Guthaben. Sie bekommen die Tagesstunden laut Zyklus gutgeschrieben und werden vom Guthaben abgezogen.'],
   gesamt: ['abr', 'Gesamt / Ist', 'Gearbeitete Stunden plus die gutgeschriebenen Stunden für Krankenstand, Urlaub und Zeitausgleich.'],
-  soll: ['abr', 'Soll', 'Die Stunden, die laut Arbeitszyklus zu leisten sind: Wochenstunden ÷ 5 für jeden Werktag Montag bis Freitag, Feiertage ausgenommen, ab dem Eintritt. Das ist eine Rechengröße: Bei 3 Tagen / 24 h sind das 4,80 h je Werktag, also wieder 24 h pro volle Woche, egal an welchen Tagen gearbeitet wird. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
+  soll: ['abr', 'Soll', 'Die Stunden, die laut Arbeitszyklus zu leisten sind: So viele Arbeitstage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind (ab dem Eintritt). Gerechnet wird mit den Werktagen Montag bis Freitag ohne Feiertage: Bei 3 Tagen / 24 h pro Woche und 21 Werktagen sind das 21 × 3 ÷ 5 = 12,6 Arbeitstage bzw. 100,80 h. Weil Monate selten aus ganzen Wochen bestehen, kann eine Kommazahl herauskommen. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
   ist: ['abr', 'Ist', 'Gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich. Im laufenden Monat nur bis heute.'],
   differenz: ['abr', 'Differenz', 'Ist minus Soll. Plus heißt mehr gearbeitet als vorgesehen, minus weniger. Im laufenden Monat wird nur bis heute verglichen.'],
   u_left: ['abr', 'Urlaub übrig', 'Resturlaub in Arbeitstagen, Stand heute. Im ersten halben Jahr wächst der Urlaub anteilig, danach gibt es den vollen Jahresanspruch, ab dem zweiten Jahr jeweils am Jahrestag des Eintritts. Bereits eingetragener Urlaub ist abgezogen. Mehr als übrig ist kann man nicht eintragen.'],
