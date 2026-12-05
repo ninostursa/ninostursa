@@ -79,6 +79,13 @@ Unter jeder Stundenliste steht die Monatsabrechnung: gearbeitete Tage und Stunde
 - Der Zyklus wird unter **Mitarbeiter → Bearbeiten** geändert. Die Änderung gilt für alle Monate, auch vergangene. Darum vor einer Änderung den abgeschlossenen Monat exportieren.
 - Im Reiter **Monat** und in der CSV-Datei stehen dieselben Summen für alle Mitarbeiter.
 
+## Wechselsystem (Sommer/Winter)
+
+Wer z. B. von November bis März 4 Tage und sonst 5 Tage arbeitet: unter **Mitarbeiter → Bearbeiten** (oder beim Anlegen) den Grundzyklus eintragen (5 Tage / 40 h), **Wechselsystem** anhaken, die Monate antippen (Nov, Dez, Jän, Feb, Mär) und dafür Tage und Stunden eintragen (z. B. 4 Tage / 32 h).
+
+- Soll, Krankenstand, Urlaub und Zeitausgleich werden in jedem Monat mit dem dort gültigen Zyklus gerechnet.
+- Geht eine Woche über einen Monatswechsel, gilt für die Wochen-Obergrenze bei Krankenstand, Urlaub und Zeitausgleich der Zyklus des Montags.
+
 ## Soll-Ist-Vergleich und Überstunden
 
 - **Soll** pro Monat: Wochenstunden ÷ 5 für jeden Arbeitstag Montag bis Freitag, Feiertage ausgenommen (bei 40 h: 8 h pro Werktag). Im Monat ab dem Eintritt.

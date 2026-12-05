@@ -52,10 +52,15 @@ function daysText(v) { return fmtDays(v) + (Math.abs(+v) === 1 ? ' Tag' : ' Tage
    höchstens so viele Tage, wie laut Zyklus gearbeitet wird; Tage mit Dienst in dieser Woche zählen mit.
    Zeitausgleich wird genauso gerechnet. Urlaub und Zeitausgleich an Feiertagen zählen nicht.
    Muss zur Funktion counted_leave in der Datenbank passen. */
+// Zyklus, der an Tag k gilt (Wechselsystem: in alt_months gilt alt_days / alt_hours)
+function cycleFor(emp, k) {
+  if (!emp) return { days: 0, hours: 0 };
+  var alt = emp.alt_months && emp.alt_months.indexOf(+k.slice(5, 7)) >= 0;
+  return alt ? { days: emp.alt_days, hours: +emp.alt_hours, alt: true } : { days: emp.days_per_week, hours: +emp.hours_per_week || 0 };
+}
 function calcMonth(entries, emp, y, m) {
-  var days = emp && emp.days_per_week, hours = emp && emp.hours_per_week;
-  var perDay = days && hours ? Math.round(hours * 60 / days) : 0;
-  var r = { perDay: perDay, noCycle: !perDay, credit: {}, workDays: 0, workMin: 0, open: 0, holDays: 0, holMin: 0,
+  var base = cycleFor(emp, ymd(y, m, 1)), perDay = base.days && base.hours ? Math.round(base.hours * 60 / base.days) : 0;
+  var r = { perDay: perDay, noCycle: !(emp && emp.days_per_week && emp.hours_per_week), cycle: cycleText(emp), credit: {}, workDays: 0, workMin: 0, open: 0, holDays: 0, holMin: 0,
             ks: 0, ksMin: 0, u: 0, uMin: 0, za: 0, zaMin: 0, over: 0, holOff: 0, total: 0, leave: emp && emp.leave };
   var weeks = {};
   entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
@@ -65,7 +70,9 @@ function calcMonth(entries, emp, y, m) {
   });
   var pre = ymd(y, m, 1).slice(0, 8);
   Object.keys(weeks).forEach(function (wk) {
-    var list = weeks[wk], cap = (days || 7) - list.filter(function (x) { return x.kind === 'w'; }).length;
+    // beim Wechselsystem gilt für die ganze Woche der Zyklus ihres Montags (wie counted_leave in der Datenbank)
+    var cw = cycleFor(emp, wk), perDay = cw.days && cw.hours ? Math.round(cw.hours * 60 / cw.days) : 0;
+    var list = weeks[wk], cap = (cw.days || 7) - list.filter(function (x) { return x.kind === 'w'; }).length;
     list.forEach(function (x) {
       var inM = x.date.slice(0, 8) === pre;
       if (x.kind === 'ks' || x.kind === 'u' || x.kind === 'za') {
@@ -85,7 +92,7 @@ function calcMonth(entries, emp, y, m) {
   r.total = r.workMin + r.ksMin + r.uMin + r.zaMin;
   // Soll: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt). Muss zu soll_minutes passen.
   var td = curToday(), first = ymd(y, m, 1), last = ymd(y, m, daysIn(y, m)), entry = emp && emp.leave && emp.leave.entry_date;
-  var spd = hours ? Math.round(hours * 60 / 5) : 0;
+  var spd = base.hours ? Math.round(base.hours * 60 / 5) : 0;
   r.soll = 0; r.sollToDate = 0; r.sollDays = 0; r.sollPerDay = spd;
   for (var dd = 1; dd <= daysIn(y, m); dd++) {
     var k = ymd(y, m, dd), wd = dateObj(k).getDay();
@@ -132,7 +139,7 @@ function summaryPanel(c) {
   }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
   else
-  h += '<p class="small muted">Krankenstand, Urlaub und Zeitausgleich: ' + fmtH(c.perDay) + '\u00a0h pro Tag, höchstens so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.' +
+  h += '<p class="small muted">Arbeitszyklus: ' + esc(c.cycle) + '. Krankenstand, Urlaub und Zeitausgleich: ' + fmtH(c.perDay) + '\u00a0h pro Tag, höchstens so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.' +
     (c.over ? ' ' + plural(c.over, 'Tag liegt', 'Tage liegen') + ' darüber und ' + (c.over === 1 ? 'wird' : 'werden') + ' nicht gerechnet.' : '') +
     (c.holOff ? ' Urlaub oder Zeitausgleich an Feiertagen zählt nicht (' + plural(c.holOff, 'Tag', 'Tage') + ').' : '') + '</p>';
   if (c.leave) h += leaveBox(c.leave, c.ot);
@@ -596,8 +603,46 @@ function sums(d) {
 function hasMonth(c) { return c && (c.workDays || c.open || c.ks || c.u || c.za); }
 function cycleText(e) {
   if (!e || !e.days_per_week || !e.hours_per_week) return 'Kein Arbeitszyklus hinterlegt';
-  return e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h pro Woche (' + fmtH(Math.round(e.hours_per_week * 60 / e.days_per_week)) + ' h pro Tag)';
+  var t = e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h pro Woche (' + fmtH(Math.round(e.hours_per_week * 60 / e.days_per_week)) + ' h pro Tag)';
+  if (e.alt_months && e.alt_months.length) t += ', in ' + monthsText(e.alt_months) + ': ' + e.alt_days + ' Tage / ' + fmtNum(e.alt_hours) + ' h (' + fmtH(Math.round(e.alt_hours * 60 / e.alt_days)) + ' h pro Tag)';
+  return t;
 }
+// [11,12,1,2,3] -> "Nov–Mär"; zusammenhängende Monate (auch über den Jahreswechsel) werden zusammengefasst
+function monthsText(ms) {
+  var on = {}; ms.forEach(function (x) { on[x] = 1; });
+  var start = 1; for (var i = 1; i <= 12; i++) if (on[i] && !on[i === 1 ? 12 : i - 1]) { start = i; break; }
+  var parts2 = [], run = [];
+  for (var j = 0; j < 12; j++) {
+    var mo = ((start - 1 + j) % 12) + 1;
+    if (on[mo]) run.push(mo); else if (run.length) { parts2.push(run); run = []; }
+  }
+  if (run.length) parts2.push(run);
+  function sh(x) { return MON[x - 1].slice(0, 3); }
+  return parts2.map(function (r) { return r.length === 1 ? sh(r[0]) : sh(r[0]) + '–' + sh(r[r.length - 1]); }).join(', ');
+}
+function altFields(p, e) {
+  var on = !!(e && e.alt_months && e.alt_months.length), ms = on ? e.alt_months : [11, 12, 1, 2, 3];
+  return '<label class="check"><input type="checkbox" id="' + p + '-alt"' + (on ? ' checked' : '') + '> Wechselsystem: in bestimmten Monaten ein anderer Zyklus</label>' +
+    '<div id="' + p + '-altbox" class="stack altbox"' + (on ? '' : ' hidden') + '><div class="months">' + MON.map(function (n, i) {
+      return '<label><input type="checkbox" name="' + p + '-m" value="' + (i + 1) + '"' + (ms.indexOf(i + 1) >= 0 ? ' checked' : '') + '><span>' + n.slice(0, 3) + '</span></label>';
+    }).join('') + '</div>' +
+    '<div class="two"><label class="lbl">Arbeitstage pro Woche in diesen Monaten<input type="number" id="' + p + '-adays" min="1" max="7" step="1" inputmode="numeric" value="' + (on ? e.alt_days : 4) + '"></label>' +
+    '<label class="lbl">Stunden pro Woche in diesen Monaten<input type="number" id="' + p + '-ahours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (on ? +e.alt_hours : 32) + '"></label></div>' +
+    '<p class="small muted">In den nicht angehakten Monaten gilt der Zyklus oben.</p></div>';
+}
+function readAlt(p) {
+  if (!document.getElementById(p + '-alt').checked) return { months: [] };
+  var ms = Array.prototype.map.call(document.querySelectorAll('input[name=' + p + '-m]:checked'), function (x) { return +x.value; });
+  var d = num(document.getElementById(p + '-adays').value), h = num(document.getElementById(p + '-ahours').value);
+  if (!ms.length) return { error: 'Wechselsystem: Bitte mindestens einen Monat anhaken.' };
+  if (ms.length === 12) return { error: 'Wechselsystem: Mindestens ein Monat muss beim Grundzyklus bleiben.' };
+  if (!(d >= 1 && d <= 7) || !(h >= 1 && h <= 80)) return { error: 'Wechselsystem: Arbeitstage 1 bis 7, Stunden 1 bis 80.' };
+  return { months: ms, days: d, hours: h };
+}
+document.addEventListener('change', function (ev) {
+  var m = /^(add|ed)-alt$/.exec(ev.target.id || '');
+  if (m) document.getElementById(m[1] + '-altbox').hidden = !ev.target.checked;
+});
 function fmtNum(v) { return (+v).toLocaleString('de-AT', { maximumFractionDigits: 2 }); }
 function todoCount(d) {
   return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length +
@@ -757,7 +802,7 @@ function editEmpDlg(e) {
     '<label class="lbl">Vor- und Nachname<input type="text" id="ed-name" maxlength="60" autocomplete="off" value="' + esc(e.name) + '"></label>' +
     '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
     '<label class="lbl">Stunden pro Woche<input type="number" id="ed-hours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (e.hours_per_week != null ? +e.hours_per_week : 40) + '"></label></div>' +
-    '<p class="small muted" id="ed-perday"></p><p class="small muted">Eine Änderung des Zyklus gilt für alle Monate, auch für bereits vergangene.</p>' +
+    '<p class="small muted" id="ed-perday"></p>' + altFields('ed', e) + '<p class="small muted">Eine Änderung des Zyklus gilt für alle Monate, auch für bereits vergangene.</p>' +
     '<div class="two"><label class="lbl">Eintrittsdatum<input type="date" id="ed-entry" value="' + esc(L.entry_date || '') + '"></label>' +
     '<label class="lbl">Urlaubstage pro Arbeitsjahr<input type="number" id="ed-vac" min="0" max="60" step="0.5" inputmode="decimal" value="' + (L.vac_per_year != null ? +L.vac_per_year : 25) + '"></label></div>' +
     '<div class="two"><label class="lbl">Urlaub rechnen ab (Stichtag)<input type="date" id="ed-from" value="' + esc(L.leave_from || '') + '"></label>' +
@@ -775,9 +820,11 @@ function editEmpDlg(e) {
     if (!(days >= 1 && days <= 7) || !(hours >= 1 && hours <= 80)) { er.textContent = 'Arbeitstage 1 bis 7, Stunden pro Woche 1 bis 80.'; return; }
     var entry = document.getElementById('ed-entry').value, vac = num(document.getElementById('ed-vac').value), from = document.getElementById('ed-from').value, open = num(document.getElementById('ed-open').value);
     if (!entry) { er.textContent = 'Bitte das Eintrittsdatum angeben.'; return; }
+    var alt = readAlt('ed'); if (alt.error) { er.textContent = alt.error; return; }
     if (!(vac >= 0 && vac <= 60)) { er.textContent = 'Urlaubstage pro Jahr: 0 bis 60.'; return; }
     rpc('chef_update_employee', { p_id: e.id, p_name: nm, p_active: null, p_days: days, p_hours: hours,
-      p_entry: entry, p_vac: vac, p_leave_from: from || entry, p_vac_open: isNaN(open) ? 0 : open }).then(function (r) {
+      p_entry: entry, p_vac: vac, p_leave_from: from || entry, p_vac_open: isNaN(open) ? 0 : open,
+      p_alt_days: alt.days || null, p_alt_hours: alt.hours || null, p_alt_months: alt.months }).then(function (r) {
       if (!r.ok) { er.textContent = r.error || 'Fehler'; return; } closeDlg(); toast('Gespeichert'); loadOverview();
     }).catch(function (x) { er.textContent = x.message; });
   };
@@ -823,7 +870,7 @@ function chefPeople(d) {
     '<label class="lbl">Sozialversicherungsnummer (= PIN)<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
     '<div class="two"><label class="lbl">Arbeitstage pro Woche<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
     '<label class="lbl">Stunden pro Woche<input type="number" id="add-hours" min="1" max="80" step="0.5" value="40" inputmode="decimal"></label></div>' +
-    '<p class="small muted" id="add-perday">' + perDayText(5, 40) + '</p>' +
+    '<p class="small muted" id="add-perday">' + perDayText(5, 40) + '</p>' + altFields('add', null) +
     '<div class="two"><label class="lbl">Eintrittsdatum<input type="date" id="add-entry" value="' + d.today + '"></label>' +
     '<label class="lbl">Urlaubstage pro Arbeitsjahr<input type="number" id="add-vac" min="0" max="60" step="0.5" value="25" inputmode="decimal"></label></div>' +
     '<div class="two"><label class="lbl">Resturlaub heute (Tage)<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
@@ -833,7 +880,8 @@ function chefPeople(d) {
     '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
     '<div class="list">' + (list.length ? list.map(function (e) {
       var noC = !e.days_per_week || !e.hours_per_week;
-      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h')) +
+      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h' +
+          (e.alt_months && e.alt_months.length ? ' (' + monthsText(e.alt_months) + ': ' + e.alt_days + ' Tage / ' + fmtNum(e.alt_hours) + ' h)' : ''))) +
         (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
         (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
         '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub, ZA &amp; Überstunden</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
@@ -1021,9 +1069,11 @@ app.addEventListener('submit', function (ev) {
     var entry = document.getElementById('add-entry').value, vac = num(document.getElementById('add-vac').value);
     var vopen = num(document.getElementById('add-vacopen').value), za = num(document.getElementById('add-za').value);
     if (!entry) { e.textContent = 'Bitte das Eintrittsdatum angeben.'; return; }
+    var alt = readAlt('add'); if (alt.error) { e.textContent = alt.error; return; }
     if (!(vac >= 0 && vac <= 60)) { e.textContent = 'Bitte die Urlaubstage pro Arbeitsjahr angeben (0 bis 60).'; return; }
     rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: svnrDigits(svnr), p_days: days, p_hours: hours,
-      p_entry: entry, p_vac: vac, p_vac_open: isNaN(vopen) ? null : vopen, p_za: isNaN(za) ? 0 : za }).then(function (r) {
+      p_entry: entry, p_vac: vac, p_vac_open: isNaN(vopen) ? null : vopen, p_za: isNaN(za) ? 0 : za,
+      p_alt_days: alt.days || null, p_alt_hours: alt.hours || null, p_alt_months: alt.months.length ? alt.months : null }).then(function (r) {
       if (!r.ok) { e.textContent = r.error; return; }
       loadOverview(); showCreds(name, user);
     }).catch(function (x) { e.textContent = x.message; });

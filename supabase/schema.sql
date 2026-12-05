@@ -36,6 +36,16 @@ do $$ begin
     check ((days_per_week is null or days_per_week between 1 and 7) and (hours_per_week is null or hours_per_week between 1 and 80));
 exception when duplicate_object then null; end $$;
 
+-- Wechselsystem: in den Monaten alt_months (1–12) gilt statt des Grundzyklus alt_days / alt_hours
+alter table employees add column if not exists alt_days int;
+alter table employees add column if not exists alt_hours numeric(5, 2);
+alter table employees add column if not exists alt_months int[];
+do $$ begin
+  alter table employees add constraint employees_alt_check check (
+    (alt_months is null and alt_days is null and alt_hours is null) or
+    (alt_days between 1 and 7 and alt_hours between 1 and 80 and cardinality(alt_months) between 1 and 11 and alt_months <@ array[1,2,3,4,5,6,7,8,9,10,11,12]));
+exception when duplicate_object then null; end $$;
+
 -- Urlaub: Anspruch in Arbeitstagen pro Arbeitsjahr, Eintrittsdatum, und ab welchem Stichtag die App rechnet
 -- (mit dem Resturlaub, der an diesem Tag noch offen war).
 alter table employees add column if not exists entry_date date;
@@ -185,6 +195,14 @@ language sql immutable as $$
 $$;
 
 -- Österreichische Sozialversicherungsnummer: 10 Ziffern, 4. Ziffer ist die Prüfziffer.
+-- Zyklus, der an Tag d gilt (Wechselsystem nach Monaten)
+create or replace function cycle_days(p_emp uuid, d date) returns int language sql stable set search_path = public, pg_temp as $$
+  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then alt_days else days_per_week end from employees where id = p_emp
+$$;
+create or replace function cycle_hours(p_emp uuid, d date) returns numeric language sql stable set search_path = public, pg_temp as $$
+  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then alt_hours else hours_per_week end from employees where id = p_emp
+$$;
+
 -- Gesetzliche Feiertage in Österreich
 create or replace function is_holiday(d date) returns boolean language plpgsql immutable as $$
 declare y int := extract(year from d); a int; b int; c int; dd int; e int; f int; g int; h int; i int; k int; l int; m int; easter date;
@@ -198,6 +216,7 @@ end $$;
 
 -- Tage mit Krankenstand, Urlaub oder Zeitausgleich, die gezählt werden: pro Woche (Mo–So) höchstens so viele,
 -- wie laut Zyklus gearbeitet wird, abzüglich der Arbeitstage dieser Woche, in Datumsreihenfolge.
+-- Beim Wechselsystem gilt für die ganze Woche der Zyklus ihres Montags.
 -- Urlaub und Zeitausgleich an einem Feiertag zählen nicht (der Feiertag ist ohnehin frei).
 create or replace function counted_leave(p_emp uuid, p_from date)
 returns table(work_date date, kind text)
@@ -208,7 +227,7 @@ language sql stable set search_path = public, pg_temp as $$
        r as (select e.*, row_number() over (partition by e.wk order by e.work_date) rn from e
               where e.kind in ('ks', 'u', 'za') and not (e.kind in ('u', 'za') and is_holiday(e.work_date)))
   select r.work_date, r.kind from r join w using (wk)
-   where r.rn <= coalesce((select days_per_week from employees where id = p_emp), 7) - w.worked and r.work_date >= p_from
+   where r.rn <= coalesce(cycle_days(p_emp, r.wk), 7) - w.worked and r.work_date >= p_from
 $$;
 
 -- Urlaubsanspruch, der vom Eintritt bis einschließlich d entstanden ist (österreichische Regel):
@@ -242,7 +261,7 @@ end $$;
 -- Soll-Minuten: Wochenstunden / 5 für jeden Montag bis Freitag, der kein Feiertag ist (ab Eintritt)
 create or replace function soll_minutes(p_emp uuid, p_from date, p_to date) returns int
 language sql stable set search_path = public, pg_temp as $$
-  select coalesce(sum(round(e.hours_per_week * 60 / 5)), 0)::int
+  select coalesce(sum(round(cycle_hours(p_emp, g.d::date) * 60 / 5)), 0)::int
     from employees e, generate_series(greatest(p_from, coalesce(e.entry_date, p_from)), p_to, interval '1 day') g(d)
    where e.id = p_emp and e.hours_per_week is not null and extract(isodow from g.d) <= 5 and not is_holiday(g.d::date)
 $$;
@@ -252,8 +271,8 @@ create or replace function ist_minutes(p_emp uuid, p_from date, p_to date) retur
 language sql stable set search_path = public, pg_temp as $$
   select (select coalesce(sum(work_minutes(x.von, x.bis, x.pause_min)), 0) from entries x
            where x.employee_id = p_emp and x.kind = 'w' and x.bis is not null and x.work_date between p_from and p_to)
-       + (select coalesce(count(*) * max(round(e.hours_per_week * 60 / e.days_per_week)), 0) from counted_leave(p_emp, p_from) c, employees e
-           where e.id = p_emp and c.work_date <= p_to)::int
+       + (select coalesce(sum(round(cycle_hours(p_emp, week_start(c.work_date)) * 60 / cycle_days(p_emp, week_start(c.work_date)))), 0)
+            from counted_leave(p_emp, p_from) c where c.work_date <= p_to)::int
 $$;
 
 -- Überstunden-Konto bis p_upto (höchstens bis heute): Ist minus Soll ab dem Stichtag plus Buchungen der Chefs
@@ -478,6 +497,9 @@ begin
     'name', (select name from employees where id = me),
     'days_per_week', (select days_per_week from employees where id = me),
     'hours_per_week', (select hours_per_week from employees where id = me),
+    'alt_days', (select alt_days from employees where id = me),
+    'alt_hours', (select alt_hours from employees where id = me),
+    'alt_months', (select to_jsonb(alt_months) from employees where id = me),
     'leave', leave_json(me, vienna_today()),
     'ot', ot_json(me, t),
     'today', vienna_today(),
@@ -595,6 +617,7 @@ begin
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'username', e.username,
                      'active', e.active, 'locked', e.locked_until is not null and e.locked_until > now(),
                      'days_per_week', e.days_per_week, 'hours_per_week', e.hours_per_week,
+                     'alt_days', e.alt_days, 'alt_hours', e.alt_hours, 'alt_months', to_jsonb(e.alt_months),
                      'leave', leave_json(e.id, vienna_today()), 'ot', ot_json(e.id, t),
                      'last_entry', (select max(work_date) from entries x where x.employee_id = e.id)) order by e.name), '[]'::jsonb)
                    from employees e),
@@ -661,15 +684,28 @@ end $$;
 
 -- Neuer Mitarbeiter. p_pin ist die Sozialversicherungsnummer (Leerzeichen sind erlaubt).
 -- Gespeichert wird nur ein bcrypt-Hash, nie die Nummer selbst.
+-- Prüft den zweiten Zyklus (Wechselsystem). Leere oder fehlende Monatsliste = kein Wechselsystem.
+create or replace function alt_problem(p_days int, p_hours numeric, p_months int[]) returns text language plpgsql immutable as $$
+begin
+  if coalesce(cardinality(p_months), 0) = 0 then return null; end if;
+  if cardinality(p_months) > 11 then return 'Beim Wechselsystem muss mindestens ein Monat beim Grundzyklus bleiben.'; end if;
+  if not p_months <@ array[1,2,3,4,5,6,7,8,9,10,11,12] then return 'Ungültige Monate.'; end if;
+  if p_days is null or p_days not between 1 and 7 then return 'Wechselsystem: Arbeitstage pro Woche 1 bis 7.'; end if;
+  if p_hours is null or p_hours not between 1 and 80 then return 'Wechselsystem: Stunden pro Woche 1 bis 80.'; end if;
+  return null;
+end $$;
+
 -- p_entry: Eintrittsdatum, p_vac: Urlaubstage pro Arbeitsjahr,
 -- p_vac_open: Resturlaub heute (nur bei Eintritt in der Vergangenheit; null = ab Eintritt berechnen),
 -- p_za: Zeitausgleich-Guthaben in Tagen zum Start.
 drop function if exists chef_add_employee(text, text, text);
 drop function if exists chef_add_employee(text, text, text, int, numeric);
+drop function if exists chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric);
 create or replace function chef_add_employee(p_name text, p_username text, p_pin text, p_days int, p_hours numeric,
-  p_entry date, p_vac numeric, p_vac_open numeric default null, p_za numeric default 0) returns jsonb
+  p_entry date, p_vac numeric, p_vac_open numeric default null, p_za numeric default 0,
+  p_alt_days int default null, p_alt_hours numeric default null, p_alt_months int[] default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin); nid uuid;
+declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin); nid uuid; prob text;
 begin
   perform require_chef();
   if p_entry is null then return jsonb_build_object('ok', false, 'error', 'Bitte das Eintrittsdatum angeben.'); end if;
@@ -685,11 +721,16 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Die Sozialversicherungsnummer ist ungültig. Sie hat 10 Ziffern, bitte nochmal kontrollieren.'); end if;
   if exists (select 1 from employees where username = u) then
     return jsonb_build_object('ok', false, 'error', 'Diesen Benutzernamen gibt es schon.'); end if;
-  insert into employees(name, username, pin_hash, days_per_week, hours_per_week, entry_date, vac_per_year, leave_from, vac_open)
+  prob := alt_problem(p_alt_days, p_alt_hours, p_alt_months);
+  if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
+  insert into employees(name, username, pin_hash, days_per_week, hours_per_week, entry_date, vac_per_year, leave_from, vac_open,
+                        alt_days, alt_hours, alt_months)
   values (trim(p_name), u, crypt(pin, gen_salt('bf', 10)), p_days, p_hours, p_entry, p_vac,
           -- ohne Resturlaub-Angabe rechnet die App ab dem Eintritt, sonst ab heute mit dem angegebenen Resturlaub
           case when p_vac_open is null or p_entry >= vienna_today() then p_entry else vienna_today() end,
-          case when p_vac_open is null or p_entry >= vienna_today() then 0 else p_vac_open end)
+          case when p_vac_open is null or p_entry >= vienna_today() then 0 else p_vac_open end,
+          case when cardinality(p_alt_months) > 0 then p_alt_days end, case when cardinality(p_alt_months) > 0 then p_alt_hours end,
+          case when cardinality(p_alt_months) > 0 then p_alt_months end)
   returning id into nid;
   if coalesce(p_za, 0) <> 0 then
     insert into leave_adjust(employee_id, kind, days, note, created_by) values (nid, 'za', p_za, 'Guthaben beim Anlegen', chef_actor());
@@ -700,11 +741,16 @@ end $$;
 -- Name, Aktiv-Status, Arbeitszyklus und Urlaubsdaten ändern. null lässt den jeweiligen Wert, wie er ist.
 drop function if exists chef_update_employee(uuid, text, boolean);
 drop function if exists chef_update_employee(uuid, text, boolean, int, numeric);
+drop function if exists chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric);
+-- p_alt_months: null = Wechselsystem unverändert, leere Liste = Wechselsystem aus
 create or replace function chef_update_employee(p_id uuid, p_name text, p_active boolean, p_days int default null, p_hours numeric default null,
-  p_entry date default null, p_vac numeric default null, p_leave_from date default null, p_vac_open numeric default null) returns jsonb
+  p_entry date default null, p_vac numeric default null, p_leave_from date default null, p_vac_open numeric default null,
+  p_alt_days int default null, p_alt_hours numeric default null, p_alt_months int[] default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare prob text := alt_problem(p_alt_days, p_alt_hours, p_alt_months);
 begin
   perform require_chef();
+  if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
   if p_vac is not null and p_vac not between 0 and 60 then return jsonb_build_object('ok', false, 'error', 'Die Urlaubstage pro Jahr müssen zwischen 0 und 60 liegen.'); end if;
   if p_vac_open is not null and p_vac_open not between -60 and 200 then return jsonb_build_object('ok', false, 'error', 'Der Resturlaub ist ungültig.'); end if;
   if p_days is not null and p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Die Arbeitstage pro Woche müssen zwischen 1 und 7 liegen.'); end if;
@@ -712,7 +758,11 @@ begin
   update employees set name = coalesce(nullif(trim(p_name), ''), name), active = coalesce(p_active, active),
          days_per_week = coalesce(p_days, days_per_week), hours_per_week = coalesce(p_hours, hours_per_week),
          entry_date = coalesce(p_entry, entry_date), vac_per_year = coalesce(p_vac, vac_per_year),
-         leave_from = coalesce(p_leave_from, leave_from, p_entry), vac_open = coalesce(p_vac_open, vac_open) where id = p_id;
+         leave_from = coalesce(p_leave_from, leave_from, p_entry), vac_open = coalesce(p_vac_open, vac_open),
+         alt_days   = case when p_alt_months is null then alt_days   when cardinality(p_alt_months) = 0 then null else p_alt_days end,
+         alt_hours  = case when p_alt_months is null then alt_hours  when cardinality(p_alt_months) = 0 then null else p_alt_hours end,
+         alt_months = case when p_alt_months is null then alt_months when cardinality(p_alt_months) = 0 then null else p_alt_months end
+   where id = p_id;
   if p_active = false then delete from sessions where employee_id = p_id; end if;
   return jsonb_build_object('ok', found);
 end $$;
@@ -822,6 +872,7 @@ begin
     'format', 'stundenliste-backup-1', 'created_at', now(),
     'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'username', username, 'active', active,
                    'days_per_week', days_per_week, 'hours_per_week', hours_per_week, 'entry_date', entry_date, 'vac_per_year', vac_per_year,
+                   'alt_days', alt_days, 'alt_hours', alt_hours, 'alt_months', to_jsonb(alt_months),
                    'leave_from', leave_from, 'vac_open', vac_open, 'created_at', created_at)), '[]'::jsonb) from employees),
     'leave_adjust', (select coalesce(jsonb_agg(to_jsonb(l)), '[]'::jsonb) from leave_adjust l),
     'entries', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from entries x),
@@ -842,8 +893,8 @@ grant execute on function
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
-  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric),
-  chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric),
+  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric, int, numeric, int[]),
+  chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric, int, numeric, int[]),
   chef_leave_adjust(uuid, text, numeric, text), chef_leave(uuid),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup()
