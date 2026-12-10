@@ -385,6 +385,14 @@ begin
 end $$;
 
 -- Prüft einen Eintrag. Liefert null wenn ok, sonst einen Fehlertext.
+-- Mitarbeiter dürfen Beginn und Ende nur in Viertelstunden eintragen (00, 15, 30, 45). Der Chef darf jede Minute.
+create or replace function quarter_problem(p_kind text, p_von time, p_bis time) returns text
+language sql immutable as $$
+  select case when p_kind = 'w' and (extract(minute from p_von)::int % 15 <> 0 or extract(second from p_von) <> 0
+                                     or extract(minute from p_bis)::int % 15 <> 0 or extract(second from p_bis) <> 0)
+              then 'Bitte Beginn und Ende in Viertelstunden angeben (:00, :15, :30 oder :45).' end
+$$;
+
 create or replace function entry_problem(p_kind text, p_von time, p_bis time, p_pause int) returns text
 language plpgsql immutable as $$
 begin
@@ -536,7 +544,7 @@ begin
     perform write_entry(me, p_date, 'del', null, null, 0, 'Mitarbeiter');
     return jsonb_build_object('ok', true);
   end if;
-  prob := entry_problem(p_kind, p_von, p_bis, p_pause);
+  prob := coalesce(entry_problem(p_kind, p_von, p_bis, p_pause), quarter_problem(p_kind, p_von, p_bis));
   if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
   prob := leave_problem(me, p_date, p_kind);
   if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
@@ -557,7 +565,7 @@ begin
     return jsonb_build_object('ok', false, 'error', 'Für zukünftige Tage gibt es keinen Nachtrag.');
   end if;
   if p_kind <> 'del' then
-    prob := entry_problem(p_kind, p_von, p_bis, p_pause);
+    prob := coalesce(entry_problem(p_kind, p_von, p_bis, p_pause), quarter_problem(p_kind, p_von, p_bis));
     if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
     if p_kind = 'w' and p_bis is null then
       return jsonb_build_object('ok', false, 'error', 'Bitte auch das Ende („bis“) eintragen.');

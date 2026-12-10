@@ -266,8 +266,8 @@ function dayDlg(opts) {
     '<p class="lbl">Art des Tages' + infoI('art') + '</p><div class="seg" role="radiogroup" aria-label="Art des Tages">' + kinds.map(function (c) {
       return '<label><input type="radio" name="t" id="day-t-' + c + '" value="' + c + '"' + (c === t ? ' checked' : '') + '><span>' + KIND[c] + '</span></label>';
     }).join('') + '</div>' +
-    '<div id="day-times" class="stack"><div class="two"><label class="lbl">von' + infoI('von') + '<input type="time" id="day-von" value="' + esc(base && base.von || '') + '"></label>' +
-    '<label class="lbl">bis' + infoI('bis') + '<input type="time" id="day-bis" value="' + esc(base && base.bis || '') + '"></label></div>' +
+    '<div id="day-times" class="stack"><div class="two"><div class="lbl">von' + infoI('von') + timeSel('day-von', base && base.von, 'Beginn') + '</div>' +
+    '<div class="lbl">bis' + infoI('bis') + timeSel('day-bis', base && base.bis, 'Ende') + '</div></div>' +
     '<label class="lbl">Pause in Minuten' + infoI('pause') + '<input type="number" id="day-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (base && base.pause || 0) + '"></label>' +
     '<div class="row">' + [0, 15, 30, 45, 60].map(function (v) { return '<button type="button" class="btn sm" data-p="' + v + '">' + (v ? v + ' min' : 'keine') + '</button>'; }).join('') + '</div>' +
     '<div class="daysum"><span id="day-note" class="small">Tagessumme</span><b id="day-sum">–</b></div></div>' +
@@ -281,7 +281,7 @@ function dayDlg(opts) {
     (opts.history ? '<button type="button" class="btn quiet sm" data-d="hist">Änderungsverlauf anzeigen</button><div id="day-hist" class="hist"></div>' : '') +
     '</form>');
   var f = document.getElementById('dayform'), von = document.getElementById('day-von'), bis = document.getElementById('day-bis'), pa = document.getElementById('day-pause'), err = document.getElementById('day-err');
-  function cur() { return { kind: f.elements.t.value, von: von.value, bis: bis.value, pause: Math.max(0, parseInt(pa.value, 10) || 0) }; }
+  function cur() { return { kind: f.elements.t.value, von: timeVal(von), bis: timeVal(bis), pause: Math.max(0, parseInt(pa.value, 10) || 0) }; }
   function upd() {
     var c = cur(); document.getElementById('day-times').hidden = c.kind !== 'w';
     var note = 'Tagessumme', sum = '–';
@@ -328,6 +328,21 @@ function dayDlg(opts) {
     else run(opts.save(c), 'Gespeichert');
   };
 }
+
+/* Uhrzeit-Auswahl: Stunde und Minute getrennt, Minuten nur in Viertelstunden.
+   Eine alte Zeit mit anderen Minuten (z. B. aus dem Import) bleibt als zusätzliche Auswahl erhalten. */
+function timeSel(id, val, label) {
+  val = (val || '').slice(0, 5);
+  var hh = val ? val.slice(0, 2) : '', mm = val ? val.slice(3, 5) : '00';
+  var mins = ['00', '15', '30', '45'];
+  if (mm && mins.indexOf(mm) < 0) mins = mins.concat(mm).sort();
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  var hours = '<option value="">––</option>';
+  for (var i = 0; i < 24; i++) hours += '<option value="' + two(i) + '"' + (two(i) === hh ? ' selected' : '') + '>' + two(i) + '</option>';
+  return '<span class="tsel" id="' + id + '"><select data-h aria-label="' + label + ' Stunde">' + hours + '</select><b>:</b>' +
+    '<select data-m aria-label="' + label + ' Minute">' + mins.map(function (m) { return '<option' + (m === mm ? ' selected' : '') + '>' + m + '</option>'; }).join('') + '</select></span>';
+}
+function timeVal(el) { var h = el.querySelector('[data-h]').value; return h ? h + ':' + el.querySelector('[data-m]').value : ''; }
 
 /* PIN-Feld mit Ziffernblock (Tablet und Chef-Dialoge). onPin(pin) → Promise<true | Fehlertext> */
 function pinPad(title, hint, len, onPin) {
@@ -472,7 +487,7 @@ var HELP = {
   username: ['anm', 'Benutzername', 'Dein persönlicher Name zum Anmelden, z. B. „max.muster“. Du bekommst ihn vom Chef. Groß- und Kleinschreibung ist egal.'],
   pin: ['anm', 'PIN', 'Deine PIN ist deine Sozialversicherungsnummer (10 Ziffern, steht auf der e-card). Nach 5 falschen Versuchen ist das Konto 15 Minuten gesperrt, nach 10 bis ein Chef die Sperre aufhebt.'],
   art: ['tag', 'Art des Tages', 'Arbeit: mit Beginn, Ende und Pause. Frei: kein Dienst. Krankenstand, Urlaub und Zeitausgleich: ganzer Tag, die Stunden rechnet die App laut Arbeitszyklus.'],
-  von: ['tag', 'von', 'Beginn des Dienstes. Ein Dienst über Mitternacht (z. B. 16:00 bis 02:00) wird beim Tag eingetragen, an dem er beginnt.'],
+  von: ['tag', 'von', 'Beginn des Dienstes. Ein Dienst über Mitternacht (z. B. 16:00 bis 02:00) wird beim Tag eingetragen, an dem er beginnt. Stunde und Minute werden getrennt gewählt, Minuten nur in Viertelstunden (00, 15, 30, 45).'],
   bis: ['tag', 'bis', 'Ende des Dienstes. Liegt es vor dem Beginn, rechnet die App automatisch mit dem Folgetag. Darf zuerst leer bleiben und später ergänzt werden.'],
   pause: ['tag', 'Pause', 'Unbezahlte Pause in Minuten. Sie wird von der Dienstzeit abgezogen.'],
   tagessumme: ['tag', 'Stunden (Tagessumme)', 'Dienstzeit von „von“ bis „bis“ minus Pause. Bei Krankenstand, Urlaub und Zeitausgleich die gutgeschriebenen Stunden, „–“ wenn der Tag nicht zählt.'],
