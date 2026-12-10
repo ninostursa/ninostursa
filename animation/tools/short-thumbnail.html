@@ -1,0 +1,48 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>html, body { margin: 0; padding: 0; background: #000; overflow: hidden; } svg { display: block; width: 720px; height: 1280px; }</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="lib.js"></script>
+<script src="common.js"></script>
+<script src="scenes.js"></script>
+<script src="short-cfg.js"></script>
+<script>
+/* Thumbnail (v = h: Video 16:9, v: Short 9:16). Inhalte aus short-cfg.js (thumbWords, thumbArt / vThumbWords, vThumbArt).
+ * Gerendert mit: node thumb.js <ordner>/short-thumbnail.html <ziel.png> --vertical */
+const DEFS = `<defs>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+  <filter id="glow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+  <filter id="glowS" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <radialGradient id="bgR" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#17465a"/><stop offset=".6" stop-color="#0c2433"/><stop offset="1" stop-color="#06121c"/></radialGradient>
+  <radialGradient id="vig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".5"/></radialGradient>
+</defs>`;
+const C = SHORTCFG, t = 1.3, V = 'v' === 'v', SW = V ? 1080 : 1920, SH = V ? 1920 : 1080;
+const hl = (str, x, y, col, size, anchor) => text(str, x, y, { size, anchor, fill: col, glow: col !== '#fff' ? col : null, stroke: '#08121b' });
+let s = `<linearGradient id="tb" x1="0" y1="0" x2="${V ? 0 : 1}" y2="${V ? 1 : 0}"><stop offset="0" stop-color="#06121c"/><stop offset="1" stop-color="#10283a"/></linearGradient><rect width="${SW}" height="${SH}" fill="url(#tb)"/>`;
+for (let y = 0; y <= SH; y += 80) s += `<line x1="0" y1="${y}" x2="${SW}" y2="${y}" stroke="${MINT}" stroke-opacity=".05" stroke-width="2"/>`;
+for (let x = 0; x <= SW; x += 80) s += `<line x1="${x}" y1="0" x2="${x}" y2="${SH}" stroke="${MINT}" stroke-opacity=".05" stroke-width="2"/>`;
+if (!V) {
+  s += C.thumbArt(t);
+  s += `<linearGradient id="lft" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#06121c" stop-opacity=".95"/><stop offset=".7" stop-color="#06121c" stop-opacity=".7"/><stop offset="1" stop-color="#06121c" stop-opacity="0"/></linearGradient><rect x="0" y="0" width="880" height="1080" fill="url(#lft)"/>`;
+  s += motes(t, '#e6f6ff', 18);
+  const [w1, w2] = C.thumbWords, sz = w => Math.min(230, Math.floor(1500 / Math.max(4, w.length)));
+  s += hl(w1, 80, 380, '#fff', sz(w1), 'start') + hl(w2, 80, 610, CORAL, sz(w2), 'start');
+  s += `<g transform="translate(80 880)"><rect x="0" y="-38" width="330" height="76" rx="14" fill="#08121b" opacity=".85" stroke="${MINT}" stroke-width="4"/>${text('FILE ' + C.file, 165, 2, { size: 40, weight: 800, font: 'JetBrains Mono', fill: MINT, ls: 4 })}</g>`;
+  s += `<rect width="${SW}" height="${SH}" fill="url(#vig)"/>`;
+} else {
+  s += C.vThumbArt(t);
+  s += `<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06121c" stop-opacity=".95"/><stop offset="1" stop-color="#06121c" stop-opacity="0"/></linearGradient><rect width="${SW}" height="560" fill="url(#top)"/>`;
+  s += motes(t, '#e6f6ff', 14);
+  s += `<g transform="translate(${SW / 2} 90)"><rect x="-150" y="-36" width="300" height="72" rx="14" fill="#08121b" opacity=".85" stroke="${MINT}" stroke-width="4"/>${text('FILE ' + C.file, 0, 2, { size: 38, weight: 800, font: 'JetBrains Mono', fill: MINT, ls: 4 })}</g>`;
+  const [w1, w2] = C.vThumbWords, sz = (w, m) => Math.min(m, Math.floor(1700 / Math.max(4, w.length)));
+  s += hl(w1, SW / 2, 250, '#fff', sz(w1, 140)) + hl(w2, SW / 2, 410, CORAL, sz(w2, 170));
+}
+document.getElementById('stage').innerHTML = DEFS + s;
+</script>
+</body>
+</html>

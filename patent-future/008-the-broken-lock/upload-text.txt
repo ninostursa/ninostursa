@@ -1,0 +1,60 @@
+PATENT FUTURE · FILE 008 · THE BROKEN LOCK
+========================================
+
+TITEL (einen auswählen)
+-----------------------
+1. AI Just Found Cracks in the Internet's Locks      ← Empfehlung
+2. Is Your Bank Still Safe? AI vs. Encryption
+3. The NSA Says: Switch Your Locks. Now.
+
+Tipp: In YouTube Studio „Titel testen“ mit 1 und 2 starten.
+
+
+BESCHREIBUNG
+------------
+Jonas opens about a hundred locks every day: his bank app, his messages, his photos, even his front door. All of them are protected by secret math.
+
+This month, something cracked. AI models found weaknesses in some of the cryptography that protects the internet, and the NSA urged everyone to switch faster. In File 008 we explain how encryption works, what the AI actually found, and whether your locks are still safe.
+
+Chapters
+0:00 Jonas
+0:47 Already here
+1:41 The catch
+2:10 Life with broken locks
+2:26 Who finds them first?
+2:47 Verdict
+
+Sources
+• NSA advisory “Immediate Actions to Push Toward Post-Quantum”, 2 December 2026
+• OpenAI and Anthropic confirmed that unreleased AI models found weaknesses in some internet cryptography; the companies say there is no immediate, widespread threat and NIST's post-quantum standards are not affected (Help Net Security, 7 December 2026; CBS; The Hill; VentureBeat; Dark Reading)
+• Reports (Reuters) that AI companies paused parts of this research at the NSA's request
+• Peter Shor (1994): an algorithm that would let a large quantum computer break RSA and elliptic-curve keys quickly
+• NIST post-quantum cryptography standards FIPS 203, 204 and 205 (August 2024)
+• “Harvest now, decrypt later”: collecting encrypted data today to decrypt it in the future
+The verdict at the end is our own estimate.
+
+This video explores real technology and its possible future. It is not security advice.
+
+Would you trust a computer with all your secrets? Tell us in the comments.
+
+#future #ai #cybersecurity
+
+
+TAGS
+----
+encryption, post-quantum cryptography, quantum computer, AI cryptography, NSA, NIST, harvest now decrypt later, Shor's algorithm, cybersecurity, internet security, future technology, science explained, what if, animated explainer, Patent Future
+
+
+ANGEPINNTER KOMMENTAR
+---------------------
+Jonas changed every password. Twice. Now he is locked out of his own email. Which lock in YOUR life is the weakest? 🔒
+
+
+EINSTELLUNGEN BEIM HOCHLADEN
+----------------------------
+• Kategorie: Wissenschaft & Technik · Nicht speziell für Kinder · Sprache: Englisch
+• Veränderte oder synthetische Inhalte: Ja (KI-Stimmen)
+• Untertitel: subtitles_en.srt hochladen („Mit Zeitangabe“)
+• Thumbnail: thumbnail.png
+• Playlist: Patent Future Files · Endbildschirm: letzte 10 Sekunden
+• Video-Dateiname vor dem Hochladen: broken-lock.mp4

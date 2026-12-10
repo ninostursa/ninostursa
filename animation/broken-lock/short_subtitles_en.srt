@@ -1,0 +1,63 @@
+1
+00:00:01,200 --> 00:00:02,340
+This is Jonas.
+
+2
+00:00:02,400 --> 00:00:05,540
+Every day, he opens
+about a hundred locks.
+
+3
+00:00:06,200 --> 00:00:08,340
+He just never sees them.
+
+4
+00:00:09,050 --> 00:00:11,540
+His bank app.
+His messages.
+
+5
+00:00:11,600 --> 00:00:14,740
+His photos in the cloud.
+Even his front door.
+
+6
+00:00:14,800 --> 00:00:17,540
+Each one is protected
+by math.
+
+7
+00:00:17,800 --> 00:00:19,840
+Secret math.
+
+8
+00:00:20,450 --> 00:00:22,740
+“Wait…
+my door is math?”
+
+9
+00:00:23,300 --> 00:00:26,540
+Jonas’s diary.
+From when he was twelve.
+
+10
+00:00:26,600 --> 00:00:29,790
+With a tiny
+golden padlock.
+
+11
+00:00:30,450 --> 00:00:32,540
+His little sister
+opened it.
+
+12
+00:00:32,600 --> 00:00:34,140
+With a hairpin.
+
+13
+00:00:34,200 --> 00:00:36,340
+In four seconds.
+
+14
+00:00:37,600 --> 00:00:40,240
+No AI needed.

@@ -1,0 +1,53 @@
+1
+00:00:01,200 --> 00:00:02,340
+This is Sam.
+
+2
+00:00:02,400 --> 00:00:04,340
+His heart is tired.
+
+3
+00:00:05,200 --> 00:00:08,140
+And he is waiting
+for a new one.
+
+4
+00:00:08,820 --> 00:00:10,540
+He carries a little pager.
+
+5
+00:00:10,600 --> 00:00:13,540
+When it beeps,
+a donor heart is ready.
+
+6
+00:00:13,600 --> 00:00:16,140
+He has carried it
+for two years.
+
+7
+00:00:16,730 --> 00:00:18,340
+“Still nothing.”
+
+8
+00:00:18,600 --> 00:00:21,240
+“Every morning…
+still nothing.”
+
+9
+00:00:21,840 --> 00:00:24,940
+The new printed heart is in.
+Sam feels great.
+
+10
+00:00:25,600 --> 00:00:27,540
+And then… beep.
+
+11
+00:00:27,600 --> 00:00:30,040
+A donor heart is ready.
+
+12
+00:00:30,680 --> 00:00:33,940
+“I’m good, thanks. Give it to
+the next person on the list.”

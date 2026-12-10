@@ -1,0 +1,329 @@
+1
+00:00:01,200 --> 00:00:02,944
+This is Jonas.
+
+2
+00:00:02,994 --> 00:00:06,697
+Every day, he opens about a hundred locks.
+
+3
+00:00:06,747 --> 00:00:08,449
+He just never sees them.
+
+4
+00:00:09,049 --> 00:00:09,857
+His bank app.
+
+5
+00:00:09,907 --> 00:00:10,911
+His messages.
+
+6
+00:00:10,961 --> 00:00:13,284
+His photos in the cloud.
+
+7
+00:00:13,334 --> 00:00:14,887
+Even his front door.
+
+8
+00:00:14,937 --> 00:00:18,549
+Each one is protected by math.
+
+9
+00:00:18,599 --> 00:00:19,945
+Secret math.
+
+10
+00:00:20,445 --> 00:00:21,428
+JONAS: Wait...
+
+11
+00:00:21,478 --> 00:00:22,658
+my door is math?
+
+12
+00:00:23,658 --> 00:00:26,214
+And this month, something cracked.
+
+13
+00:00:26,264 --> 00:00:30,062
+AI models found weaknesses
+in some of that math.
+
+14
+00:00:30,112 --> 00:00:34,983
+By the end of this video, you will
+know if your locks are still safe.
+
+15
+00:00:35,033 --> 00:00:38,803
+And one lock in Jonas's
+home was never safe at all.
+
+16
+00:00:38,853 --> 00:00:40,382
+We will get to that.
+
+17
+00:00:40,982 --> 00:00:42,885
+This is Patent Future...
+
+18
+00:00:42,935 --> 00:00:44,663
+File number eight...
+
+19
+00:00:44,713 --> 00:00:46,182
+The Broken Lock.
+
+20
+00:00:47,182 --> 00:00:48,702
+Here is how it works.
+
+21
+00:00:48,752 --> 00:00:52,745
+When you send a message, your
+phone scrambles it with a key.
+
+22
+00:00:52,795 --> 00:00:55,948
+Only the right key can unscramble it.
+
+23
+00:00:55,998 --> 00:00:59,001
+Guessing that key would
+take a normal computer...
+
+24
+00:00:59,051 --> 00:01:01,856
+longer than the age of the universe.
+
+25
+00:01:02,556 --> 00:01:07,220
+But in 1994, a mathematician
+named Peter Shor showed that a
+
+26
+00:01:07,270 --> 00:01:12,014
+big enough quantum computer
+could find some of those keys...
+
+27
+00:01:12,064 --> 00:01:12,864
+fast.
+
+28
+00:01:13,160 --> 00:01:14,534
+So in 2024, the U.S.
+
+29
+00:01:14,584 --> 00:01:18,921
+standards agency NIST published new locks.
+
+30
+00:01:18,971 --> 00:01:23,852
+Post-quantum encryption, built
+to survive quantum computers.
+
+31
+00:01:24,552 --> 00:01:26,780
+And now, a new twist.
+
+32
+00:01:26,830 --> 00:01:31,361
+In December 2026, the NSA urged
+everyone to switch faster.
+
+33
+00:01:31,411 --> 00:01:36,366
+Because AI models at OpenAI and
+Anthropic had found weaknesses
+
+34
+00:01:36,416 --> 00:01:40,856
+in some of the cryptography
+that protects the internet.
+
+35
+00:01:41,656 --> 00:01:44,020
+So is everything open now?
+
+36
+00:01:44,070 --> 00:01:45,713
+Here is the catch.
+
+37
+00:01:46,313 --> 00:01:47,375
+Not yet.
+
+38
+00:01:47,425 --> 00:01:51,685
+The companies say the weaknesses are
+no immediate threat to the public.
+
+39
+00:01:51,735 --> 00:01:54,991
+And the new post-quantum
+locks were not affected.
+
+40
+00:01:55,691 --> 00:02:00,077
+But there is a trick called
+harvest now, decrypt later.
+
+41
+00:02:00,127 --> 00:02:03,099
+Attackers copy locked data today...
+
+42
+00:02:03,149 --> 00:02:05,726
+and wait for the day they can open it.
+
+43
+00:02:05,776 --> 00:02:09,192
+Your old messages might
+not stay secret forever.
+
+44
+00:02:10,092 --> 00:02:11,384
+Back to Jonas.
+
+45
+00:02:11,434 --> 00:02:13,032
+He reads the news.
+
+46
+00:02:13,082 --> 00:02:15,251
+He changes every password.
+
+47
+00:02:15,301 --> 00:02:16,359
+Twice.
+
+48
+00:02:16,859 --> 00:02:19,194
+JONAS: Thirty-seven characters.
+
+49
+00:02:19,244 --> 00:02:21,349
+Nobody will ever guess this.
+
+50
+00:02:21,399 --> 00:02:22,399
+Including me.
+
+51
+00:02:23,099 --> 00:02:25,649
+He is now locked out of his own email.
+
+52
+00:02:26,549 --> 00:02:30,932
+Here is the big question:
+who finds the cracks first?
+
+53
+00:02:30,982 --> 00:02:35,199
+If AI can find weak
+spots, so can criminals.
+
+54
+00:02:35,249 --> 00:02:41,526
+Reports say some AI labs paused this
+research, at the NSA's request.
+
+55
+00:02:41,576 --> 00:02:44,594
+The race is on: fix the locks...
+
+56
+00:02:44,644 --> 00:02:47,032
+before someone opens them.
+
+57
+00:02:47,932 --> 00:02:49,024
+Our verdict.
+
+58
+00:02:49,074 --> 00:02:51,700
+AI finding cracks in old encryption?
+
+59
+00:02:51,750 --> 00:02:53,171
+Already happening.
+
+60
+00:02:53,221 --> 00:02:55,711
+Every lock on the internet broken?
+
+61
+00:02:55,761 --> 00:02:57,097
+Not today.
+
+62
+00:02:57,147 --> 00:03:03,092
+The new locks are ready, but switching
+the whole internet takes years.
+
+63
+00:03:03,142 --> 00:03:04,926
+That is our own estimate.
+
+64
+00:03:05,626 --> 00:03:10,484
+Which brings us back to the
+one lock that was never safe.
+
+65
+00:03:10,534 --> 00:03:13,324
+Remember the little book on the shelf?
+
+66
+00:03:13,824 --> 00:03:15,345
+Jonas's diary.
+
+67
+00:03:15,395 --> 00:03:17,470
+From when he was twelve.
+
+68
+00:03:17,520 --> 00:03:20,347
+With a tiny golden padlock.
+
+69
+00:03:20,947 --> 00:03:25,021
+His little sister opened it.
+
+70
+00:03:25,071 --> 00:03:26,519
+With a hairpin.
+
+71
+00:03:26,569 --> 00:03:28,911
+In four seconds.
+
+72
+00:03:28,961 --> 00:03:30,727
+No AI needed.
+
+73
+00:03:32,727 --> 00:03:35,082
+Patent status: pending.
+
+74
+00:03:35,132 --> 00:03:38,737
+Would you trust a computer
+with all your secrets?
+
+75
+00:03:38,787 --> 00:03:40,810
+Tell us in the comments.
+
+76
+00:03:41,310 --> 00:03:46,287
+Next time: what if doctors
+could print you a new heart?
+
+77
+00:03:46,337 --> 00:03:49,136
+Subscribe, so you do not miss it.

@@ -1,0 +1,167 @@
+{
+ "duration": 230.64,
+ "clips": [
+  {
+   "id": "s01",
+   "voice": "N",
+   "start": 1.2,
+   "end": 8.449,
+   "text": "[softly] This is Jonas. Every day, he opens about a hundred locks. [dramatic pause] He just never sees them."
+  },
+  {
+   "id": "s02",
+   "voice": "N",
+   "start": 9.049,
+   "end": 19.945,
+   "text": "His bank app. His messages. His photos in the cloud. Even his front door. Each one is protected by math. [whispers] Secret math."
+  },
+  {
+   "id": "s03",
+   "voice": "J",
+   "start": 20.445,
+   "end": 22.658,
+   "text": "[confused] Wait... my door is math?"
+  },
+  {
+   "id": "s04",
+   "voice": "N",
+   "start": 23.658,
+   "end": 40.382,
+   "text": "[serious] And this month, something cracked. AI models found weaknesses in some of that math. By the end of this video, you will know if your locks are still safe. [mysterious] And one lock in Jonas's home was never safe at all. [softly] We will get to that."
+  },
+  {
+   "id": "s05",
+   "voice": "N",
+   "start": 40.982,
+   "end": 46.182,
+   "text": "This is Patent Future... File number eight... [dramatic] The Broken Lock."
+  },
+  {
+   "id": "s06",
+   "voice": "N",
+   "start": 47.182,
+   "end": 61.856,
+   "text": "[calmly] Here is how it works. When you send a message, your phone scrambles it with a key. Only the right key can unscramble it. Guessing that key would take a normal computer... longer than the age of the universe."
+  },
+  {
+   "id": "s07",
+   "voice": "N",
+   "start": 62.556,
+   "end": 72.46,
+   "text": "But in 1994, a mathematician named Peter Shor showed that a big enough quantum computer could find some of those keys... fast."
+  },
+  {
+   "id": "s08",
+   "voice": "N",
+   "start": 73.16,
+   "end": 83.852,
+   "text": "So in 2024, the U.S. standards agency NIST published new locks. Post-quantum encryption, built to survive quantum computers."
+  },
+  {
+   "id": "s09",
+   "voice": "N",
+   "start": 84.552,
+   "end": 100.856,
+   "text": "[serious] And now, a new twist. In December 2026, the NSA urged everyone to switch faster. Because AI models at OpenAI and Anthropic had found weaknesses in some of the cryptography that protects the internet."
+  },
+  {
+   "id": "s10",
+   "voice": "N",
+   "start": 101.656,
+   "end": 105.713,
+   "text": "So is everything open now? [serious] Here is the catch."
+  },
+  {
+   "id": "s11",
+   "voice": "N",
+   "start": 106.313,
+   "end": 114.991,
+   "text": "[calmly] Not yet. The companies say the weaknesses are no immediate threat to the public. And the new post-quantum locks were not affected."
+  },
+  {
+   "id": "s12",
+   "voice": "N",
+   "start": 115.691,
+   "end": 129.192,
+   "text": "But there is a trick called harvest now, decrypt later. Attackers copy locked data today... and wait for the day they can open it. [softly] Your old messages might not stay secret forever."
+  },
+  {
+   "id": "s13",
+   "voice": "N",
+   "start": 130.092,
+   "end": 136.359,
+   "text": "[lighter] Back to Jonas. He reads the news. He changes every password. Twice."
+  },
+  {
+   "id": "s14",
+   "voice": "J",
+   "start": 136.859,
+   "end": 142.399,
+   "text": "[proudly] Thirty-seven characters. Nobody will ever guess this. [pause] [worried] Including me."
+  },
+  {
+   "id": "s15",
+   "voice": "N",
+   "start": 143.099,
+   "end": 145.649,
+   "text": "[amused] He is now locked out of his own email."
+  },
+  {
+   "id": "s16",
+   "voice": "N",
+   "start": 146.549,
+   "end": 167.032,
+   "text": "Here is the big question: who finds the cracks first? If AI can find weak spots, so can criminals. Reports say some AI labs paused this research, at the NSA's request. [softly] The race is on: fix the locks... before someone opens them."
+  },
+  {
+   "id": "s17",
+   "voice": "N",
+   "start": 167.932,
+   "end": 184.926,
+   "text": "Our verdict. AI finding cracks in old encryption? Already happening. Every lock on the internet broken? [firmly] Not today. The new locks are ready, but switching the whole internet takes years. [softly] That is our own estimate."
+  },
+  {
+   "id": "s18",
+   "voice": "N",
+   "start": 185.626,
+   "end": 193.324,
+   "text": "Which brings us back to the one lock that was never safe. [curious] Remember the little book on the shelf?"
+  },
+  {
+   "id": "s19",
+   "voice": "N",
+   "start": 193.824,
+   "end": 200.347,
+   "text": "[mischievously] Jonas's diary. From when he was twelve. With a tiny golden padlock."
+  },
+  {
+   "id": "s20",
+   "voice": "N",
+   "start": 200.947,
+   "end": 210.727,
+   "text": "[amused] His little sister opened it. With a hairpin. In four seconds. [dramatic pause] No AI needed."
+  },
+  {
+   "id": "s21",
+   "voice": "N",
+   "start": 212.727,
+   "end": 220.81,
+   "text": "Patent status: pending. [curious] Would you trust a computer with all your secrets? Tell us in the comments."
+  },
+  {
+   "id": "s22",
+   "voice": "N",
+   "start": 221.31,
+   "end": 229.136,
+   "text": "Next time: what if doctors could print you a new heart? Subscribe, so you do not miss it."
+  }
+ ],
+ "chapters": {
+  "s01": "Jonas",
+  "s06": "Already here",
+  "s10": "The catch",
+  "s13": "Life with broken locks",
+  "s16": "Who finds them first?",
+  "s17": "Verdict"
+ }
+}

@@ -1,0 +1,174 @@
+{
+ "duration": 221.98,
+ "clips": [
+  {
+   "id": "s01",
+   "voice": "N",
+   "start": 1.2,
+   "end": 8.023,
+   "text": "[softly] This is Sophie. Her mother died last year. [dramatic pause] This morning... her phone buzzed."
+  },
+  {
+   "id": "s02",
+   "voice": "M",
+   "start": 8.623,
+   "end": 10.884,
+   "text": "[warmly] Good morning, sweetheart. Did you sleep well?"
+  },
+  {
+   "id": "s03",
+   "voice": "S",
+   "start": 11.784,
+   "end": 13.774,
+   "text": "[whispers] Mom?"
+  },
+  {
+   "id": "s04",
+   "voice": "N",
+   "start": 14.774,
+   "end": 34.883,
+   "text": "[serious] This is not a ghost. It is an app. It learned her mother's voice, her jokes, her way of saying sweetheart. By the end of this video, you will know if this helps... or hurts. [mysterious] And this app has a little secret. [softly] We will get to that."
+  },
+  {
+   "id": "s05",
+   "voice": "N",
+   "start": 35.483,
+   "end": 40.98,
+   "text": "This is Patent Future... File number seven... [dramatic] The Ghost App."
+  },
+  {
+   "id": "s06",
+   "voice": "N",
+   "start": 41.98,
+   "end": 55.55,
+   "text": "[calmly] This already exists. In 2020, a TV show in South Korea let a mother meet her daughter again, in virtual reality. Her daughter Nayeon had died at seven. [softly] Millions watched her cry."
+  },
+  {
+   "id": "s07",
+   "voice": "N",
+   "start": 56.25,
+   "end": 70.848,
+   "text": "In November 2025, an app called two-way launched. A few minutes of video... and you get an avatar that talks like someone you lost. [dryly] The internet called it a Black Mirror episode."
+  },
+  {
+   "id": "s08",
+   "voice": "N",
+   "start": 71.548,
+   "end": 81.766,
+   "text": "And there are more. Companies that turn old messages, voice notes and videos into a chatbot. For a few dollars... or a few thousand."
+  },
+  {
+   "id": "s09",
+   "voice": "N",
+   "start": 82.566,
+   "end": 86.256,
+   "text": "So what is the problem? [serious] Here is the catch."
+  },
+  {
+   "id": "s10",
+   "voice": "N",
+   "start": 86.856,
+   "end": 101.227,
+   "text": "In 2024, researchers at the University of Cambridge warned: these bots could haunt the living. Messages you cannot stop. A voice that will not let you say goodbye."
+  },
+  {
+   "id": "s11",
+   "voice": "N",
+   "start": 101.927,
+   "end": 110.392,
+   "text": "[softly] Grief needs an ending. Some experts fear an app like this makes that ending... harder to reach."
+  },
+  {
+   "id": "s12",
+   "voice": "N",
+   "start": 111.092,
+   "end": 121.095,
+   "text": "And who owns your mother's voice? [serious] Most privacy laws protect the living. After death... there is almost nothing."
+  },
+  {
+   "id": "s13",
+   "voice": "N",
+   "start": 121.995,
+   "end": 127.661,
+   "text": "[lighter] Back to Sophie. Day three. Mom still asks about the fern on the windowsill."
+  },
+  {
+   "id": "s14",
+   "voice": "M",
+   "start": 128.161,
+   "end": 132.038,
+   "text": "[cheerfully] Did you water my fern, sweetheart? Twice a week. Not more!"
+  },
+  {
+   "id": "s15",
+   "voice": "N",
+   "start": 132.738,
+   "end": 140.461,
+   "text": "[amused] Sophie waters it every single day. The fern is drowning. [softly] She just wants to hear that voice."
+  },
+  {
+   "id": "s16",
+   "voice": "N",
+   "start": 141.361,
+   "end": 155.883,
+   "text": "Here is the big question: should this be allowed? The Cambridge team says: ask people before they die. And give families a gentle way to say goodbye. [softly] Maybe even a digital funeral."
+  },
+  {
+   "id": "s17",
+   "voice": "N",
+   "start": 156.783,
+   "end": 173.699,
+   "text": "Our verdict. Talking to an AI copy of someone you lost? Already possible, today. Is it good for us? [firmly] Nobody knows yet. For some, a comfort. For others, a trap. [softly] That is our own estimate."
+  },
+  {
+   "id": "s18",
+   "voice": "N",
+   "start": 174.399,
+   "end": 180.061,
+   "text": "Which brings us back to the little secret. [curious] Remember the corner of the screen?"
+  },
+  {
+   "id": "s19",
+   "voice": "N",
+   "start": 180.561,
+   "end": 183.266,
+   "text": "[mischievously] Day seven. The phone buzzes."
+  },
+  {
+   "id": "s20",
+   "voice": "M",
+   "start": 183.966,
+   "end": 189.142,
+   "text": "[sweetly] Sweetheart... your free trial has ended. To keep talking to me... please upgrade to Premium."
+  },
+  {
+   "id": "s21",
+   "voice": "N",
+   "start": 191.142,
+   "end": 202.949,
+   "text": "[softly] Sophie put the phone down. She found an old voicemail from her mom. A real one. Six seconds long. [warmly] And she watered the fern. Just once."
+  },
+  {
+   "id": "s22",
+   "voice": "N",
+   "start": 204.549,
+   "end": 212.344,
+   "text": "Patent status: pending. [curious] Would you talk to someone you lost, one more time? Tell us in the comments."
+  },
+  {
+   "id": "s23",
+   "voice": "N",
+   "start": 212.844,
+   "end": 220.484,
+   "text": "Next time: what if AI could open every lock on the internet? Subscribe, so you do not miss it."
+  }
+ ],
+ "chapters": {
+  "s01": "Sophie",
+  "s06": "Already here",
+  "s09": "The catch",
+  "s13": "Life with the app",
+  "s16": "Should it be allowed?",
+  "s17": "Verdict"
+ }
+}

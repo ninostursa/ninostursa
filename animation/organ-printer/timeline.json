@@ -1,0 +1,181 @@
+{
+ "duration": 239.52,
+ "clips": [
+  {
+   "id": "s01",
+   "voice": "N",
+   "start": 1.2,
+   "end": 8.22,
+   "text": "[softly] This is Sam. His heart is tired. [dramatic pause] And he is waiting for a new one."
+  },
+  {
+   "id": "s02",
+   "voice": "N",
+   "start": 8.82,
+   "end": 16.235,
+   "text": "He carries a little pager. When it beeps, a donor heart is ready. He has carried it for two years."
+  },
+  {
+   "id": "s03",
+   "voice": "S",
+   "start": 16.735,
+   "end": 21.135,
+   "text": "[tired] Still nothing. [sighs] Every morning... still nothing."
+  },
+  {
+   "id": "s04",
+   "voice": "N",
+   "start": 22.135,
+   "end": 41.346,
+   "text": "[hopeful] But what if Sam didn't have to wait? What if doctors could print him a new heart... from his own cells? By the end of this video, you will know how close we are. [mysterious] And that little pager still has one job left. [softly] We will get to that."
+  },
+  {
+   "id": "s05",
+   "voice": "N",
+   "start": 41.946,
+   "end": 47.026,
+   "text": "This is Patent Future... File number nine... [dramatic] The Organ Printer."
+  },
+  {
+   "id": "s06",
+   "voice": "N",
+   "start": 48.026,
+   "end": 60.084,
+   "text": "[serious] Here is why it matters. In the U.S. alone, more than one hundred thousand people are waiting for an organ. Every day, about thirteen of them die waiting."
+  },
+  {
+   "id": "s07",
+   "voice": "N",
+   "start": 60.784,
+   "end": 69.608,
+   "text": "A bioprinter works like a 3D printer. But instead of plastic... it prints with living cells. Layer by layer."
+  },
+  {
+   "id": "s08",
+   "voice": "N",
+   "start": 70.308,
+   "end": 82.101,
+   "text": "In 2019, scientists at Tel Aviv University printed a tiny heart from a patient's own cells. [impressed] It had chambers and blood vessels. It was the size of a rabbit's heart."
+  },
+  {
+   "id": "s09",
+   "voice": "N",
+   "start": 82.801,
+   "end": 93.043,
+   "text": "In 2022, a young woman in the U.S. got a printed ear, made from her own cartilage cells. [impressed] The first of its kind, in a human trial."
+  },
+  {
+   "id": "s10",
+   "voice": "N",
+   "start": 93.843,
+   "end": 98.761,
+   "text": "So why can't Sam get a printed heart today? [serious] Here is the catch."
+  },
+  {
+   "id": "s11",
+   "voice": "N",
+   "start": 99.361,
+   "end": 114.14,
+   "text": "A heart is not just a shape. It needs countless tiny blood vessels, thinner than a hair. Without them, the cells inside starve. [softly] Nobody can print that well enough... yet."
+  },
+  {
+   "id": "s12",
+   "voice": "N",
+   "start": 114.84,
+   "end": 124.03,
+   "text": "And the cells must beat together, like an orchestra. The little printed heart in Tel Aviv could contract... but it could not pump."
+  },
+  {
+   "id": "s13",
+   "voice": "N",
+   "start": 124.73,
+   "end": 140.797,
+   "text": "[hopeful] But the money is coming. In January 2026, the U.S. health research agency ARPA-H picked teams to print livers and kidneys. One team hopes to test a printed liver in people within five years."
+  },
+  {
+   "id": "s14",
+   "voice": "N",
+   "start": 141.697,
+   "end": 147.786,
+   "text": "[lighter] So let's jump ahead. Sam, a few years from now. At the hospital, a printer hums."
+  },
+  {
+   "id": "s15",
+   "voice": "N",
+   "start": 148.286,
+   "end": 155.886,
+   "text": "[amused] The doctor checks the screen. Ninety-nine percent... and a warning: low ink."
+  },
+  {
+   "id": "s16",
+   "voice": "S",
+   "start": 156.486,
+   "end": 159.242,
+   "text": "[nervously] Please... tell me you have more ink."
+  },
+  {
+   "id": "s17",
+   "voice": "N",
+   "start": 160.142,
+   "end": 174.541,
+   "text": "Here is the big question: who gets it first? If every organ is printed to order, the waiting list could disappear. But if it costs a fortune... the line just moves somewhere else."
+  },
+  {
+   "id": "s18",
+   "voice": "N",
+   "start": 175.441,
+   "end": 194.171,
+   "text": "Our verdict. Printed ears and small tissues? Already in human trials. A whole printed heart? [firmly] Probably more than ten years away. But the research is real... and moving fast. [softly] That is our own estimate."
+  },
+  {
+   "id": "s19",
+   "voice": "N",
+   "start": 194.871,
+   "end": 199.141,
+   "text": "Which brings us back to that little pager. [curious] Remember?"
+  },
+  {
+   "id": "s20",
+   "voice": "N",
+   "start": 199.641,
+   "end": 207.877,
+   "text": "[mischievously] The new heart is in. Sam feels great. And then... [dramatic pause] beep. A donor heart is ready."
+  },
+  {
+   "id": "s21",
+   "voice": "S",
+   "start": 208.477,
+   "end": 211.706,
+   "text": "[warmly] I'm good, thanks. Give it to the next person on the list."
+  },
+  {
+   "id": "s22",
+   "voice": "N",
+   "start": 213.306,
+   "end": 223.332,
+   "text": "[warmly] And that is the real dream of the organ printer. Not just one new heart... but a waiting list that finally gets shorter."
+  },
+  {
+   "id": "s23",
+   "voice": "N",
+   "start": 224.332,
+   "end": 230.712,
+   "text": "Patent status: pending. [curious] Would you trust a printed heart? Tell us in the comments."
+  },
+  {
+   "id": "s24",
+   "voice": "N",
+   "start": 231.212,
+   "end": 238.023,
+   "text": "Next time: what if you could finally understand your dog? Subscribe, so you do not miss it."
+  }
+ ],
+ "chapters": {
+  "s01": "Sam",
+  "s06": "Already here",
+  "s10": "The catch",
+  "s14": "Life with a printed heart",
+  "s17": "Who gets it?",
+  "s18": "Verdict"
+ }
+}

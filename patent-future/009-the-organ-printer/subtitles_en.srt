@@ -1,0 +1,353 @@
+1
+00:00:01,200 --> 00:00:02,255
+This is Sam.
+
+2
+00:00:02,305 --> 00:00:05,000
+His heart is tired.
+
+3
+00:00:05,050 --> 00:00:08,220
+And he is waiting for a new one.
+
+4
+00:00:08,820 --> 00:00:10,249
+He carries a little pager.
+
+5
+00:00:10,299 --> 00:00:13,529
+When it beeps, a donor heart is ready.
+
+6
+00:00:13,579 --> 00:00:16,235
+He has carried it for two years.
+
+7
+00:00:16,735 --> 00:00:18,253
+SAM: Still nothing.
+
+8
+00:00:18,303 --> 00:00:19,820
+Every morning...
+
+9
+00:00:19,870 --> 00:00:21,135
+still nothing.
+
+10
+00:00:22,135 --> 00:00:25,186
+But what if Sam didn't have to wait?
+
+11
+00:00:25,236 --> 00:00:29,118
+What if doctors could
+print him a new heart...
+
+12
+00:00:29,168 --> 00:00:30,817
+from his own cells?
+
+13
+00:00:30,867 --> 00:00:35,324
+By the end of this video, you
+will know how close we are.
+
+14
+00:00:35,374 --> 00:00:39,566
+And that little pager
+still has one job left.
+
+15
+00:00:39,616 --> 00:00:41,346
+We will get to that.
+
+16
+00:00:41,946 --> 00:00:43,850
+This is Patent Future...
+
+17
+00:00:43,900 --> 00:00:45,532
+File number nine...
+
+18
+00:00:45,582 --> 00:00:47,026
+The Organ Printer.
+
+19
+00:00:48,026 --> 00:00:49,825
+Here is why it matters.
+
+20
+00:00:49,875 --> 00:00:50,431
+In the U.S.
+
+21
+00:00:50,481 --> 00:00:56,513
+alone, more than one hundred thousand
+people are waiting for an organ.
+
+22
+00:00:56,563 --> 00:01:00,084
+Every day, about thirteen
+of them die waiting.
+
+23
+00:01:00,784 --> 00:01:03,563
+A bioprinter works like a 3D printer.
+
+24
+00:01:03,613 --> 00:01:05,422
+But instead of plastic...
+
+25
+00:01:05,472 --> 00:01:08,024
+it prints with living cells.
+
+26
+00:01:08,074 --> 00:01:09,608
+Layer by layer.
+
+27
+00:01:10,308 --> 00:01:13,507
+In 2019, scientists at Tel Aviv University
+
+28
+00:01:13,557 --> 00:01:17,220
+printed a tiny heart from
+a patient's own cells.
+
+29
+00:01:17,270 --> 00:01:19,896
+It had chambers and blood vessels.
+
+30
+00:01:19,946 --> 00:01:22,101
+It was the size of a rabbit's heart.
+
+31
+00:01:22,801 --> 00:01:25,785
+In 2022, a young woman in the U.S.
+
+32
+00:01:25,835 --> 00:01:30,261
+got a printed ear, made from
+her own cartilage cells.
+
+33
+00:01:30,311 --> 00:01:33,043
+The first of its kind, in a human trial.
+
+34
+00:01:33,843 --> 00:01:37,000
+So why can't Sam get a
+printed heart today?
+
+35
+00:01:37,050 --> 00:01:38,761
+Here is the catch.
+
+36
+00:01:39,361 --> 00:01:41,837
+A heart is not just a shape.
+
+37
+00:01:41,887 --> 00:01:46,402
+It needs countless tiny blood
+vessels, thinner than a hair.
+
+38
+00:01:46,452 --> 00:01:49,918
+Without them, the cells inside starve.
+
+39
+00:01:49,968 --> 00:01:53,202
+Nobody can print that well enough...
+
+40
+00:01:53,252 --> 00:01:54,140
+yet.
+
+41
+00:01:54,840 --> 00:01:58,754
+And the cells must beat
+together, like an orchestra.
+
+42
+00:01:58,804 --> 00:02:02,445
+The little printed heart in
+Tel Aviv could contract...
+
+43
+00:02:02,495 --> 00:02:04,030
+but it could not pump.
+
+44
+00:02:04,730 --> 00:02:07,174
+But the money is coming.
+
+45
+00:02:07,224 --> 00:02:09,606
+In January 2026, the U.S.
+
+46
+00:02:09,656 --> 00:02:15,073
+health research agency ARPA-H picked
+teams to print livers and kidneys.
+
+47
+00:02:15,123 --> 00:02:20,797
+One team hopes to test a printed
+liver in people within five years.
+
+48
+00:02:21,697 --> 00:02:22,820
+So let's jump ahead.
+
+49
+00:02:22,870 --> 00:02:25,132
+Sam, a few years from now.
+
+50
+00:02:25,182 --> 00:02:27,786
+At the hospital, a printer hums.
+
+51
+00:02:28,286 --> 00:02:31,214
+The doctor checks the screen.
+
+52
+00:02:31,264 --> 00:02:33,414
+Ninety-nine percent...
+
+53
+00:02:33,464 --> 00:02:35,886
+and a warning: low ink.
+
+54
+00:02:36,486 --> 00:02:37,365
+SAM: Please...
+
+55
+00:02:37,415 --> 00:02:39,242
+tell me you have more ink.
+
+56
+00:02:40,142 --> 00:02:43,596
+Here is the big question:
+who gets it first?
+
+57
+00:02:43,646 --> 00:02:49,396
+If every organ is printed to order,
+the waiting list could disappear.
+
+58
+00:02:49,446 --> 00:02:51,428
+But if it costs a fortune...
+
+59
+00:02:51,478 --> 00:02:54,541
+the line just moves somewhere else.
+
+60
+00:02:55,441 --> 00:02:56,359
+Our verdict.
+
+61
+00:02:56,409 --> 00:02:59,088
+Printed ears and small tissues?
+
+62
+00:02:59,138 --> 00:03:01,217
+Already in human trials.
+
+63
+00:03:01,267 --> 00:03:03,539
+A whole printed heart?
+
+64
+00:03:03,589 --> 00:03:06,559
+Probably more than ten years away.
+
+65
+00:03:06,609 --> 00:03:08,743
+But the research is real...
+
+66
+00:03:08,793 --> 00:03:11,081
+and moving fast.
+
+67
+00:03:11,131 --> 00:03:14,171
+That is our own estimate.
+
+68
+00:03:14,871 --> 00:03:18,058
+Which brings us back to that little pager.
+
+69
+00:03:18,108 --> 00:03:19,141
+Remember?
+
+70
+00:03:19,641 --> 00:03:21,070
+The new heart is in.
+
+71
+00:03:21,120 --> 00:03:22,937
+Sam feels great.
+
+72
+00:03:22,987 --> 00:03:24,297
+And then...
+
+73
+00:03:24,347 --> 00:03:25,532
+beep.
+
+74
+00:03:25,582 --> 00:03:27,877
+A donor heart is ready.
+
+75
+00:03:28,477 --> 00:03:29,635
+SAM: I'm good, thanks.
+
+76
+00:03:29,685 --> 00:03:31,706
+Give it to the next person on the list.
+
+77
+00:03:33,306 --> 00:03:36,998
+And that is the real dream
+of the organ printer.
+
+78
+00:03:37,048 --> 00:03:39,539
+Not just one new heart...
+
+79
+00:03:39,589 --> 00:03:43,332
+but a waiting list that
+finally gets shorter.
+
+80
+00:03:44,332 --> 00:03:46,468
+Patent status: pending.
+
+81
+00:03:46,518 --> 00:03:49,017
+Would you trust a printed heart?
+
+82
+00:03:49,067 --> 00:03:50,712
+Tell us in the comments.
+
+83
+00:03:51,212 --> 00:03:55,778
+Next time: what if you could
+finally understand your dog?
+
+84
+00:03:55,828 --> 00:03:58,023
+Subscribe, so you do not miss it.
