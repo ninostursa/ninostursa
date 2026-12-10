@@ -1,0 +1,188 @@
+{
+ "duration": 234.45,
+ "clips": [
+  {
+   "id": "s01",
+   "voice": "N",
+   "start": 1.2,
+   "end": 6.189,
+   "text": "[curious] Meet Theo. Ten years ago... Theo sang at his best friend's wedding."
+  },
+  {
+   "id": "s02",
+   "voice": "N",
+   "start": 6.689,
+   "end": 12.364,
+   "text": "[dramatic pause] Badly. So badly... the band stopped playing."
+  },
+  {
+   "id": "s03",
+   "voice": "N",
+   "start": 13.164,
+   "end": 24.108,
+   "text": "[softly] Every night, before he falls asleep, he remembers it. Today... Theo deletes it. Forever."
+  },
+  {
+   "id": "s04",
+   "voice": "T",
+   "start": 24.608,
+   "end": 26.608,
+   "text": "[nervously] Okay... delete."
+  },
+  {
+   "id": "s05",
+   "voice": "N",
+   "start": 27.508,
+   "end": 42.138,
+   "text": "By the end of this video, you will know if a memory eraser could ever be real. [mysterious] And there is a note on Theo's fridge... in his own handwriting. He does not remember writing it. [softly] We will get to that."
+  },
+  {
+   "id": "s06",
+   "voice": "N",
+   "start": 42.738,
+   "end": 47.458,
+   "text": "This is Patent Future... File number four... [dramatic] The Memory Eraser."
+  },
+  {
+   "id": "s07",
+   "voice": "N",
+   "start": 48.458,
+   "end": 55.36,
+   "text": "[serious] Here is the thing. Scientists have already done it. [dramatic pause] In mice."
+  },
+  {
+   "id": "s08",
+   "voice": "N",
+   "start": 55.96,
+   "end": 69.287,
+   "text": "In 2009, researchers in Toronto taught mice to fear a sound. Then they found the few brain cells that held that fear... and removed them. [impressed] The fear was gone."
+  },
+  {
+   "id": "s09",
+   "voice": "N",
+   "start": 69.987,
+   "end": 84.342,
+   "text": "In 2012, a team at MIT went the other way. With a flash of light, they switched a fear memory back on. [amused] The mouse froze... in a completely safe box."
+  },
+  {
+   "id": "s10",
+   "voice": "N",
+   "start": 85.042,
+   "end": 106.139,
+   "text": "And people? In 2009, scientists in Amsterdam taught people to fear pictures of spiders. Then they made them remember... after a pill called propranolol, a heart medicine. [warmly] The next day, the fear was much weaker. They still knew the spider. It just did not scare them anymore."
+  },
+  {
+   "id": "s11",
+   "voice": "N",
+   "start": 106.939,
+   "end": 112.459,
+   "text": "So why not just delete the bad stuff? [serious] Here is the catch."
+  },
+  {
+   "id": "s12",
+   "voice": "N",
+   "start": 113.059,
+   "end": 125.539,
+   "text": "In 2000, researchers in New York found out: every time you remember something, your brain opens the file... and saves it again. A little different each time."
+  },
+  {
+   "id": "s13",
+   "voice": "N",
+   "start": 126.039,
+   "end": 135.822,
+   "text": "And memories are not alone. They hang together, like a web. [ominous] Pull out one... and you might lose what it taught you."
+  },
+  {
+   "id": "s14",
+   "voice": "N",
+   "start": 136.622,
+   "end": 142.357,
+   "text": "[lighter] Back to Theo. Week two. Everyone at work has seen the wedding video."
+  },
+  {
+   "id": "s15",
+   "voice": "N",
+   "start": 142.757,
+   "end": 147.084,
+   "text": "[amused] People hum when he walks by. Theo has no idea why."
+  },
+  {
+   "id": "s16",
+   "voice": "T",
+   "start": 147.584,
+   "end": 150.362,
+   "text": "[confused] Why is everyone... humming?"
+  },
+  {
+   "id": "s17",
+   "voice": "N",
+   "start": 151.062,
+   "end": 155.492,
+   "text": "You can delete a memory from your head... [dramatic pause] not from the internet."
+  },
+  {
+   "id": "s18",
+   "voice": "N",
+   "start": 156.392,
+   "end": 163.192,
+   "text": "Maybe the real future is not deleting at all. [warmly] Take the pain out... and keep the lesson."
+  },
+  {
+   "id": "s19",
+   "voice": "N",
+   "start": 164.092,
+   "end": 179.548,
+   "text": "Our verdict. Making a bad memory hurt less, with a pill? Already in studies today. Deleting one exact memory in a human? [firmly] Maybe in thirty or forty years... if ever. [softly] That is our own estimate."
+  },
+  {
+   "id": "s20",
+   "voice": "N",
+   "start": 180.148,
+   "end": 192.707,
+   "text": "[excited] And if it works? Heartbreak, deleted. Fear of flying, deleted. And every embarrassing story your parents love to tell? [mischievously] They would never delete those."
+  },
+  {
+   "id": "s21",
+   "voice": "N",
+   "start": 193.407,
+   "end": 196.547,
+   "text": "Which brings us back to the note on Theo's fridge."
+  },
+  {
+   "id": "s22",
+   "voice": "N",
+   "start": 196.947,
+   "end": 207.641,
+   "text": "Before he pressed delete, Theo wrote himself one last warning. It says... [dramatic pause] Never. Sing. Again."
+  },
+  {
+   "id": "s23",
+   "voice": "N",
+   "start": 208.341,
+   "end": 215.048,
+   "text": "[mischievously] Tonight... his sister gets married. And Theo just found the microphone."
+  },
+  {
+   "id": "s24",
+   "voice": "N",
+   "start": 217.648,
+   "end": 226.048,
+   "text": "Patent status: pending. [curious] Which memory would you delete? Or would you keep them all? Tell us in the comments."
+  },
+  {
+   "id": "s25",
+   "voice": "N",
+   "start": 226.548,
+   "end": 232.949,
+   "text": "Next time: could you live to a hundred and fifty? Subscribe, so you do not miss it."
+  }
+ ],
+ "chapters": {
+  "s01": "Theo's worst night",
+  "s07": "Already here",
+  "s11": "The catch",
+  "s14": "The internet",
+  "s18": "Softer memories",
+  "s19": "Verdict"
+ }
+}

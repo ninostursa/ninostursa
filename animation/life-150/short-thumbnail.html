@@ -1,0 +1,45 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  svg { display: block; width: 720px; height: 1280px; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="lib.js"></script>
+<script src="scenes.js"></script>
+<script>
+/* Short-Titelbild File 005 (9:16) – oben "AGE 150 / AND FIT?", unten "“AGAIN!”"
+ * Mitte: Rosa mit Tennisschläger auf dem Platz.
+ * Gerendert mit: node ../thumb.js life-150/short-thumbnail.html <ziel.png> --vertical */
+const SW = 1080, SH = 1920;
+function thumb() {
+  const t = 1.3, RX = 900;
+  let world = tennisCourt(t);
+  world += rosa(RX, { look: [4, -4], mouth: 'grin', brows: 'up', blink: 1, hat: headband, hL: [RX - 56, 700], hR: [RX + 80, 380], item: (x, y) => racket(x, y, 15) }, t);
+  let s = `<g transform="translate(540 1090) scale(1.4) translate(-940 -600)">${world}</g>`;
+  s += `<linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#06121c" stop-opacity=".95"/><stop offset="1" stop-color="#06121c" stop-opacity="0"/></linearGradient>
+    <rect width="${SW}" height="560" fill="url(#top)"/>
+    <linearGradient id="bot" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#06121c" stop-opacity=".95"/><stop offset="1" stop-color="#06121c" stop-opacity="0"/></linearGradient>
+    <rect y="${SH - 560}" width="${SW}" height="560" fill="url(#bot)"/>`;
+  s += motes(t, '#e6f6ff', 14);
+  const hl = (str, y, col, size) => text(str, SW / 2, y, { size, fill: col, glow: col === SUN ? SUN : null, stroke: '#08121b' });
+  s += `<g transform="translate(${SW / 2} 90)"><rect x="-150" y="-36" width="300" height="72" rx="14" fill="#08121b" opacity=".85" stroke="${MINT}" stroke-width="4"/>
+    ${text('FILE 005', 0, 2, { size: 38, weight: 800, font: 'JetBrains Mono', fill: MINT, ls: 4 })}</g>`;
+  s += hl('AGE 150', 250, '#fff', 150);
+  s += hl('AND FIT?', 395, SUN, 150);
+  s += hl('“AGAIN!”', 1760, SUN, 150);
+  return s;
+}
+document.getElementById('stage').innerHTML = `<defs>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="9"/></filter>
+    <filter id="glow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="glowS" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>` + thumb();
+</script>
+</body>
+</html>
