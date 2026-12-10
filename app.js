@@ -61,7 +61,7 @@ function cycleFor(emp, k) {
 function calcMonth(entries, emp, y, m) {
   var base = cycleFor(emp, ymd(y, m, 1)), perDay = base.days && base.hours ? Math.round(base.hours * 60 / base.days) : 0;
   var r = { perDay: perDay, noCycle: !(emp && emp.days_per_week && emp.hours_per_week), cycle: cycleText(emp), credit: {}, workDays: 0, workMin: 0, open: 0, holDays: 0, holMin: 0,
-            ks: 0, ksMin: 0, u: 0, uMin: 0, za: 0, zaMin: 0, over: 0, holOff: 0, total: 0, leave: emp && emp.leave, leaveDays: 0, gut: 0, gutLost: 0 };
+            ks: 0, ksMin: 0, u: 0, uMin: 0, za: 0, zaMin: 0, over: 0, holOff: 0, total: 0, leave: emp && emp.leave, leaveDays: 0, gut: 0, gutLost: 0, autoFree: {} };
   var weeks = {};
   entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
     var dt = dateObj(x.date), mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - (dt.getDay() + 6) % 7);
@@ -95,6 +95,15 @@ function calcMonth(entries, emp, y, m) {
       var done = list.filter(function (x) { return (x.kind === 'w' && x.bis) || typeof r.credit[x.date] === 'number'; }).length;
       var g = Math.min(hol.length, Math.max(0, done - (cw.days || 7) + hol.length));
       hol.forEach(function (x, i) { if (x.date.slice(0, 8) === pre) { if (i < g) r.gut++; else r.gutLost++; } });
+    }
+    // Woche voll (so viele Dienste, Krankenstands-, Urlaubs- oder ZA-Tage wie laut Zyklus): die übrigen vergangenen
+    // Tage ohne Eintrag werden als „Frei“ angezeigt. Nur Anzeige, gespeichert wird nichts.
+    if (cw.days && !r.noCycle) {
+      var full = list.filter(function (x) { return x.kind !== 'f'; }).length >= cw.days, td0 = curToday(), had = mapBy(list), m0 = dateObj(wk);
+      if (full) for (var i = 0; i < 7; i++) {
+        var dx = new Date(m0.getFullYear(), m0.getMonth(), m0.getDate() + i), kx = ymd(dx.getFullYear(), dx.getMonth() + 1, dx.getDate());
+        if (kx.slice(0, 8) === pre && kx < td0 && !had[kx]) r.autoFree[kx] = true;
+      }
     }
   });
   r.total = r.workMin + r.ksMin + r.uMin + r.zaMin;
@@ -588,7 +597,8 @@ function sheetTable(entries, requests, mode, today, editable, c) {
     var tap = mode === 'chef' || !future;
     h += '<tr class="' + cls.join(' ') + '"' + (tap ? ' data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. öffnen"' : '') + '>' +
       '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
-    if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
+    if (!x && c.autoFree[k]) h += '<td class="f" colspan="3"><span class="chip f auto" title="Woche laut Arbeitszyklus voll, darum automatisch frei">Frei</span></td><td class="num sum"></td>';
+    else if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
     else if (x.kind === 'w') {
       var mins = minutesOf(x);
       h += '<td class="f">' + x.von + '</td><td class="f">' + (x.bis || '<span class="chip open">offen</span>') + '</td><td class="f num">' + (x.pause ? x.pause + '′' : '–') + '</td><td class="num sum">' + (x.bis ? fmtH(mins) : '') + '</td>';
