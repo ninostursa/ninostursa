@@ -254,3 +254,34 @@ p.lbl { margin: 0; }
 @media (min-width: 760px) { .helpsec dl { grid-template-columns: 220px 1fr; } .helpsec dt { margin-top: 0; } }
 .helpdlg .helpsec { padding: 0; border: 0; }
 @media print { .info { display: none; } }
+
+/* Handy-Optimierung */
+input[type=date] { min-height: 48px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); width: 100%; min-width: 0;
+  -webkit-appearance: none; appearance: none; text-align: left; display: block; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
+input[type=time] { min-width: 0; -webkit-appearance: none; appearance: none; }
+input[type=time]::-webkit-date-and-time-value { text-align: left; }
+.two > * { min-width: 0; }
+.two.fields { align-items: end; }
+.list .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.sumtab th { white-space: normal; }
+.sumtab td.num { width: 1%; }
+.sumtab .info { vertical-align: -3px; }
+@media (max-width: 560px) {
+  .two.fields { grid-template-columns: 1fr; gap: 14px; }
+  .monthbar > input[type=search] { max-width: none !important; flex-basis: 100%; }
+  .monthbar { gap: 8px; }
+  .list > div { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 14px 0; }
+  .list .acts { display: grid; grid-template-columns: 1fr 1fr; }
+  .list .acts .btn { width: 100%; padding-left: 8px; padding-right: 8px; }
+  .list .acts .btn[data-leave], .list .acts .btn[data-ren], .list .acts .btn[data-unlock] { grid-column: 1 / -1; }
+  .tabs { flex-wrap: wrap; overflow: visible; gap: 0; }
+  .tab { flex: 1 1 auto; justify-content: center; padding: 0 8px; font-size: .95rem; min-height: 42px; }
+  .tablewrap .clickrows th:first-child, .tablewrap .clickrows td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+  .tablewrap .clickrows td:first-child { min-width: 7.5em; }
+  .sumtab th { font-size: .72rem; letter-spacing: .02em; }
+  .sumtab th, .sumtab td { padding: 8px 4px; }
+  .sumtab td { font-size: .95rem; }
+  .sumtab .unitlong { display: none; }
+}
+@media (min-width: 561px) { .sumtab .unitshort { display: none; } }

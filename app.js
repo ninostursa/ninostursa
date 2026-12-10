@@ -130,7 +130,7 @@ function istUpTo(r, entries, pre, td) {
   });
   return sum;
 }
-function dayCount(v) { v = Math.round(v * 10) / 10; return fmtDays(v) + (v === 1 ? ' Arbeitstag' : ' Arbeitstage'); }
+function dayCount(v) { v = Math.round(v * 10) / 10; var one = v === 1; return fmtDays(v) + ' <span class="unitlong">' + (one ? 'Arbeitstag' : 'Arbeitstage') + '</span><span class="unitshort">' + (one ? 'Tag' : 'Tage') + '</span>'; }
 function fmtSigned(min) { return (min > 0 ? '+' : min < 0 ? '−' : '±') + fmtH(Math.abs(min)); }
 function diffCls(min) { return min < 0 ? 'neg' : min > 0 ? 'pos' : ''; }
 function plural(v, one, many) { return v + ' ' + (v === 1 ? one : many); }
@@ -742,7 +742,7 @@ function altFields(p, e) {
     '<div id="' + p + '-altbox" class="stack altbox"' + (on ? '' : ' hidden') + '><div class="months">' + MON.map(function (n, i) {
       return '<label><input type="checkbox" name="' + p + '-m" value="' + (i + 1) + '"' + (ms.indexOf(i + 1) >= 0 ? ' checked' : '') + '><span>' + n.slice(0, 3) + '</span></label>';
     }).join('') + '</div>' +
-    '<div class="two"><label class="lbl">Arbeitstage pro Woche in diesen Monaten<input type="number" id="' + p + '-adays" min="1" max="7" step="1" inputmode="numeric" value="' + (on ? e.alt_days : 4) + '"></label>' +
+    '<div class="two fields"><label class="lbl">Arbeitstage pro Woche in diesen Monaten<input type="number" id="' + p + '-adays" min="1" max="7" step="1" inputmode="numeric" value="' + (on ? e.alt_days : 4) + '"></label>' +
     '<label class="lbl">Stunden pro Woche in diesen Monaten<input type="number" id="' + p + '-ahours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (on ? +e.alt_hours : 32) + '"></label></div>' +
     '<p class="small muted">In den nicht angehakten Monaten gilt der Zyklus oben.</p></div>';
 }
@@ -830,7 +830,7 @@ function chefTodo(d) {
 function chefMonth(d) {
   var S = sums(d), tot = 0, q = st.q.toLowerCase();
   var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
-  var h = '<div class="row between">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
+  var h = '<div class="row between monthbar">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
   h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KS' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
   if (!emps.length) h += '<tr><td colspan="12" class="muted">Keine Mitarbeiter.</td></tr>';
   var cur = false;
@@ -917,12 +917,12 @@ function editEmpDlg(e) {
   var L = e.leave || {};
   openDlg('<form class="stack" id="edform"><h2>' + esc(e.name) + ' bearbeiten</h2>' +
     '<label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="ed-name" maxlength="60" autocomplete="off" value="' + esc(e.name) + '"></label>' +
-    '<div class="two"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
+    '<div class="two fields"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="ed-days" min="1" max="7" step="1" inputmode="numeric" value="' + (e.days_per_week || 5) + '"></label>' +
     '<label class="lbl">Stunden pro Woche' + infoI('stunden') + '<input type="number" id="ed-hours" min="1" max="80" step="0.5" inputmode="decimal" value="' + (e.hours_per_week != null ? +e.hours_per_week : 40) + '"></label></div>' +
     '<p class="small muted" id="ed-perday"></p>' + altFields('ed', e) + '<p class="small muted">Eine Änderung des Zyklus gilt für alle Monate, auch für bereits vergangene.</p>' +
-    '<div class="two"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="ed-entry" value="' + esc(L.entry_date || '') + '"></label>' +
+    '<div class="two fields"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="ed-entry" value="' + esc(L.entry_date || '') + '"></label>' +
     '<label class="lbl">Urlaubstage pro Arbeitsjahr' + infoI('urlaubstage') + '<input type="number" id="ed-vac" min="0" max="60" step="0.5" inputmode="decimal" value="' + (L.vac_per_year != null ? +L.vac_per_year : 25) + '"></label></div>' +
-    '<div class="two"><label class="lbl">Urlaub rechnen ab (Stichtag)' + infoI('stichtag') + '<input type="date" id="ed-from" value="' + esc(L.leave_from || '') + '"></label>' +
+    '<div class="two fields"><label class="lbl">Urlaub rechnen ab (Stichtag)' + infoI('stichtag') + '<input type="date" id="ed-from" value="' + esc(L.leave_from || '') + '"></label>' +
     '<label class="lbl">Resturlaub am Stichtag (Tage)' + infoI('resturlaub_stichtag') + '<input type="number" id="ed-open" step="0.5" inputmode="decimal" value="' + (+L.vac_open || 0) + '"></label></div>' +
     '<p class="err" id="ed-err"></p>' +
     '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
@@ -954,7 +954,7 @@ function leaveDlg(e) {
     openDlg('<form class="stack" id="lvform"><h2>Konten: ' + esc(e.name) + '</h2>' + leaveBox(d.leave, d.ot) +
       '<h3>Gutschrift oder Korrektur buchen' + infoI('b_art') + '</h3>' +
       '<div class="seg seg3"><label><input type="radio" name="lk" value="za" checked><span>Zeitausgleich</span></label><label><input type="radio" name="lk" value="u"><span>Urlaub</span></label><label><input type="radio" name="lk" value="ot"><span>Überstunden</span></label></div>' +
-      '<div class="two"><label class="lbl"><span id="lv-unit">Tage</span> (minus zum Abziehen)' + infoI('b_menge') + '<input type="number" id="lv-days" step="0.25" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
+      '<div class="two fields"><label class="lbl"><span id="lv-unit">Tage</span> (minus zum Abziehen)' + infoI('b_menge') + '<input type="number" id="lv-days" step="0.25" inputmode="decimal" placeholder="z. B. 2 oder -1"></label>' +
       '<label class="lbl">Notiz' + infoI('b_notiz') + '<input type="text" id="lv-note" maxlength="120" placeholder="z. B. Überstunden Lese"></label></div><p class="err" id="lv-err"></p>' +
       '<div class="row"><button type="button" class="btn grow" data-d="no">Schließen</button><button class="btn primary grow">Buchen</button></div>' +
       '<h3>Bisherige Buchungen</h3>' + (d.adjust.length ? '<div class="hist">' + d.adjust.map(function (a) {
@@ -982,15 +982,15 @@ function chefPeople(d) {
   var q = st.q.toLowerCase();
   var list = d.employees.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0 || e.username.indexOf(q) >= 0; });
   return '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
-    '<div class="two"><label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
+    '<div class="two fields"><label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
     '<label class="lbl">Benutzername (wird vorgeschlagen)' + infoI('username_new') + '<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
     '<label class="lbl">Sozialversicherungsnummer (= PIN)' + infoI('svnr') + '<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
-    '<div class="two"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
+    '<div class="two fields"><label class="lbl">Arbeitstage pro Woche' + infoI('tage') + '<input type="number" id="add-days" min="1" max="7" step="1" value="5" inputmode="numeric"></label>' +
     '<label class="lbl">Stunden pro Woche' + infoI('stunden') + '<input type="number" id="add-hours" min="1" max="80" step="0.5" value="40" inputmode="decimal"></label></div>' +
     '<p class="small muted" id="add-perday">' + perDayText(5, 40) + '</p>' + altFields('add', null) +
-    '<div class="two"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="add-entry" value="' + d.today + '"></label>' +
+    '<div class="two fields"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="add-entry" value="' + d.today + '"></label>' +
     '<label class="lbl">Urlaubstage pro Arbeitsjahr' + infoI('urlaubstage') + '<input type="number" id="add-vac" min="0" max="60" step="0.5" value="25" inputmode="decimal"></label></div>' +
-    '<div class="two"><label class="lbl">Resturlaub heute (Tage)' + infoI('resturlaub_heute') + '<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
+    '<div class="two fields"><label class="lbl">Resturlaub heute (Tage)' + infoI('resturlaub_heute') + '<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
     '<label class="lbl">Zeitausgleich-Guthaben (Tage)' + infoI('za_start') + '<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
     '<p class="small muted">Resturlaub nur ausfüllen, wenn die Person schon länger da ist: Dann rechnet die App ab heute mit diesem Wert weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum.</p>' +
     '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
@@ -999,10 +999,10 @@ function chefPeople(d) {
       var noC = !e.days_per_week || !e.hours_per_week;
       return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h' +
           (e.alt_months && e.alt_months.length ? ' (' + monthsText(e.alt_months) + ': ' + e.alt_days + ' Tage / ' + fmtNum(e.alt_hours) + ' h)' : ''))) +
-        (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span>' +
+        (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span><span class="acts">' +
         (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
         '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub, ZA &amp; Überstunden</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
-        (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</div>';
+        (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</span></div>';
     }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
     '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
 }
