@@ -393,6 +393,48 @@ function reload() {
 }
 function spinner() { return '<div class="spinner" role="status" aria-label="Lädt"></div>'; }
 
+/* Entwürfe: Was in Formularen auf der Seite getippt wurde, bleibt erhalten, wenn die App neu zeichnet
+   (z. B. nach dem Zurückwechseln am Handy) oder das Handy die Seite im Hintergrund neu lädt.
+   Gespeichert 30 Minuten in diesem Browser-Tab (sessionStorage); Sozialversicherungsnummer und Passwörter nur im Arbeitsspeicher. */
+var DRAFT_MS = 30 * 60 * 1000, draftMem = {};
+function draftKey(el) {
+  if (!el || el.id === 'search' || el.closest('dialog')) return null;
+  if (el.type === 'checkbox' || el.type === 'radio') return el.id || (el.name ? el.name + '=' + el.value : null);
+  return el.id || null;
+}
+function draftSecret(el) { return el.type === 'password' || /svnr|pin|-pw/.test(el.id || ''); }
+function draftLoad() { try { var d = JSON.parse(sessionStorage.getItem('drafts') || '{}'); return d.t && Date.now() - d.t < DRAFT_MS ? d.v || {} : {}; } catch (e) { return {}; } }
+function draftStore(v) { try { sessionStorage.setItem('drafts', JSON.stringify({ t: Date.now(), v: v })); } catch (e) { /* privat-Modus */ } }
+function saveDraft(el) {
+  var k = draftKey(el); if (!k) return;
+  var val = el.type === 'checkbox' || el.type === 'radio' ? el.checked : el.value, rec = { v: val, touched: !!el.dataset.touched };
+  if (draftSecret(el)) { draftMem[k] = rec; return; }
+  var d = draftLoad(); d[k] = rec; draftStore(d);
+}
+function clearDrafts(prefix) {
+  var d = draftLoad();
+  Object.keys(d).forEach(function (k) { if (!prefix || k.indexOf(prefix) === 0) delete d[k]; });
+  Object.keys(draftMem).forEach(function (k) { if (!prefix || k.indexOf(prefix) === 0) delete draftMem[k]; });
+  draftStore(d);
+}
+function restoreDrafts() {
+  var d = draftLoad(), any = false;
+  Object.keys(draftMem).forEach(function (k) { d[k] = draftMem[k]; });
+  Array.prototype.forEach.call(app.querySelectorAll('input, select, textarea'), function (el) {
+    var k = draftKey(el), r = k && d[k]; if (!r) return;
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = r.v; else el.value = r.v;
+    if (r.touched) el.dataset.touched = '1';
+    any = true;
+  });
+  if (!any) return;
+  // abhängige Anzeigen nachziehen
+  Array.prototype.forEach.call(app.querySelectorAll('input[id$=-alt]'), function (cb) { var box = document.getElementById(cb.id + 'box'); if (box) box.hidden = !cb.checked; });
+  var u = document.getElementById('add-user'), n = document.getElementById('add-name');
+  if (u && n && !u.dataset.touched) u.value = suggestUser(n.value);
+  var va = document.getElementById('add-vac'), dd = document.getElementById('add-days');
+  if (va && dd && !va.dataset.touched && +dd.value >= 1 && +dd.value <= 7) va.value = +dd.value * 5;
+  var pd = document.getElementById('add-perday'); if (pd) pd.textContent = perDayText(document.getElementById('add-days').value, document.getElementById('add-hours').value);
+}
 function render() {
   var v = st.view, h = '';
   if (v === 'boot') h = spinner();
@@ -405,6 +447,7 @@ function render() {
   else if (v === 'chef') h = viewChef();
   var hadSearch = document.activeElement && document.activeElement.id === 'search';
   app.innerHTML = h;
+  restoreDrafts();
   var s = document.getElementById('search'); if (s && hadSearch) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
 }
 
@@ -440,6 +483,7 @@ function empLogin(username, pin, device) {
   }).catch(function (e) { return e.message; });
 }
 function empSignedOut(msg) {
+  clearDrafts();
   if (st.emp && st.emp.token) rpc('emp_logout', { p_token: st.emp.token }).catch(function () {});
   var wasTablet = st.emp && st.emp.tablet;
   st.emp = null; st.month = null;
@@ -725,7 +769,7 @@ function viewChefWait() {
   return '<section class="panel card-login stack">' + brand() + '<h2>Konto wartet auf Freigabe</h2><p>Das Chef-Konto <b>' + esc(st.chef && st.chef.email) + '</b> ist angelegt. Ein Superadmin muss es noch freigeben (Einstellungen → Chefs).</p>' +
     '<div class="row"><button class="btn primary grow" data-act="chef-recheck">Nochmal prüfen</button><button class="btn grow" data-act="chef-logout">Abmelden</button></div></section>';
 }
-function chefLogout() { sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
+function chefLogout() { clearDrafts(); sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
 
 /* ================================================================ Chef: Dashboard */
 function loadOverview() {
@@ -1180,6 +1224,7 @@ app.addEventListener('click', function (ev) {
 app.addEventListener('keydown', function (ev) {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
+app.addEventListener('change', function (ev) { saveDraft(ev.target); });
 app.addEventListener('input', function (ev) {
   if (ev.target.id === 'search') { st.q = ev.target.value; render(); }
   else if (ev.target.id === 'add-name') {
@@ -1191,6 +1236,7 @@ app.addEventListener('input', function (ev) {
     var va = document.getElementById('add-vac'), dd = +document.getElementById('add-days').value;
     if (ev.target.id === 'add-days' && !va.dataset.touched && dd >= 1 && dd <= 7) va.value = dd * 5;
   } else if (ev.target.id === 'add-vac') ev.target.dataset.touched = '1';
+  saveDraft(ev.target);
 });
 app.addEventListener('submit', function (ev) {
   ev.preventDefault();
@@ -1217,7 +1263,7 @@ app.addEventListener('submit', function (ev) {
       p_entry: entry, p_vac: vac, p_vac_open: isNaN(vopen) ? null : vopen, p_za: isNaN(za) ? 0 : za,
       p_alt_days: alt.days || null, p_alt_hours: alt.hours || null, p_alt_months: alt.months.length ? alt.months : null }).then(function (r) {
       if (!r.ok) { e.textContent = r.error; return; }
-      loadOverview(); showCreds(name, user);
+      clearDrafts('add-'); loadOverview(); showCreds(name, user);
     }).catch(function (x) { e.textContent = x.message; });
   }
 });
