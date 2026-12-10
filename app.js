@@ -138,10 +138,10 @@ function summaryPanel(c) {
   function row(l, v, h) { return '<tr><th>' + l + '</th><td class="num">' + v + '</td><td class="num">' + (h == null ? '' : fmtH(h) + '\u00a0h') + '</td></tr>'; }
   var h = '<section class="panel summary"><h2>Monatsabrechnung</h2><table class="sumtab"><tbody>' +
     row('Gearbeitet' + infoI('gearbeitet'), plural(c.workDays, 'Tag', 'Tage'), c.workMin) +
-    row('davon an Feiertagen' + infoI('feiertage'), plural(c.holDays, 'Tag', 'Tage'), c.holMin) +
+    (c.holDays ? row('davon an Feiertagen' + infoI('feiertage'), plural(c.holDays, 'Tag', 'Tage'), c.holMin) : '') +
     (c.holDays ? row('Guttage dafür' + infoI('guttag'), plural(c.gut, 'Tag', 'Tage') + (c.gutLost ? ' <span class="small muted">(' + c.gutLost + ' verbraucht)</span>' : ''), null) : '') +
-    row('Krankenstand' + infoI('ks'), plural(c.ks, 'Tag', 'Tage'), c.ksMin) +
-    row('Urlaub' + infoI('urlaub'), plural(c.u, 'Tag', 'Tage'), c.uMin) +
+    (c.ks ? row('Krankenstand' + infoI('ks'), plural(c.ks, 'Tag', 'Tage'), c.ksMin) : '') +
+    (c.u ? row('Urlaub' + infoI('urlaub'), plural(c.u, 'Tag', 'Tage'), c.uMin) : '') +
     (c.za ? row('Zeitausgleich' + infoI('za'), plural(c.za, 'Tag', 'Tage'), c.zaMin) : '') +
     '</tbody><tfoot><tr><th>Gesamt' + infoI('gesamt') + '</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
   if (!c.noCycle) {
