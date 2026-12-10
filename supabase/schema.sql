@@ -720,9 +720,10 @@ end $$;
 drop function if exists chef_add_employee(text, text, text);
 drop function if exists chef_add_employee(text, text, text, int, numeric);
 drop function if exists chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric);
+drop function if exists chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric, int, numeric, int[]);
 create or replace function chef_add_employee(p_name text, p_username text, p_pin text, p_days int, p_hours numeric,
   p_entry date, p_vac numeric, p_vac_open numeric default null, p_za numeric default 0,
-  p_alt_days int default null, p_alt_hours numeric default null, p_alt_months int[] default null) returns jsonb
+  p_alt_days int default null, p_alt_hours numeric default null, p_alt_months int[] default null, p_ot numeric default 0) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare u text := lower(trim(coalesce(p_username, ''))); pin text := digits_only(p_pin); nid uuid; prob text;
 begin
@@ -730,7 +731,9 @@ begin
   if p_entry is null then return jsonb_build_object('ok', false, 'error', 'Bitte das Eintrittsdatum angeben.'); end if;
   if p_vac is null or p_vac not between 0 and 60 then return jsonb_build_object('ok', false, 'error', 'Bitte die Urlaubstage pro Jahr angeben (0 bis 60).'); end if;
   if coalesce(p_vac_open, 0) not between -60 and 200 or coalesce(p_za, 0) not between -365 and 365 then
-    return jsonb_build_object('ok', false, 'error', 'Resturlaub oder Zeitausgleich ist ungültig.'); end if;
+    return jsonb_build_object('ok', false, 'error', 'Resturlaub oder Guttage sind ungültig.'); end if;
+  if coalesce(p_ot, 0) not between -2000 and 2000 then
+    return jsonb_build_object('ok', false, 'error', 'Die Plus-Stunden sind ungültig (-2000 bis 2000).'); end if;
   if p_days is null or p_days not between 1 and 7 then return jsonb_build_object('ok', false, 'error', 'Bitte die Arbeitstage pro Woche angeben (1 bis 7).'); end if;
   if p_hours is null or p_hours not between 1 and 80 then return jsonb_build_object('ok', false, 'error', 'Bitte die Stunden pro Woche angeben (1 bis 80).'); end if;
   if length(trim(coalesce(p_name, ''))) = 0 then return jsonb_build_object('ok', false, 'error', 'Bitte einen Namen eingeben.'); end if;
@@ -752,7 +755,11 @@ begin
           case when cardinality(p_alt_months) > 0 then p_alt_months end)
   returning id into nid;
   if coalesce(p_za, 0) <> 0 then
-    insert into leave_adjust(employee_id, kind, days, note, created_by) values (nid, 'za', p_za, 'Guthaben beim Anlegen', chef_actor());
+    insert into leave_adjust(employee_id, kind, days, note, created_by) values (nid, 'za', p_za, 'Guttage beim Anlegen', chef_actor());
+  end if;
+  -- Plus-Stunden (oder Minusstunden) aus der Zeit vor der App: Startwert des Überstunden-Kontos
+  if coalesce(p_ot, 0) <> 0 then
+    insert into leave_adjust(employee_id, kind, days, note, created_by) values (nid, 'ot', round(p_ot, 2), 'Plus-Stunden beim Anlegen', chef_actor());
   end if;
   return jsonb_build_object('ok', true);
 end $$;
@@ -912,7 +919,7 @@ grant execute on function
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
-  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric, int, numeric, int[]),
+  chef_decide(uuid, boolean, text), chef_add_employee(text, text, text, int, numeric, date, numeric, numeric, numeric, int, numeric, int[], numeric),
   chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric, int, numeric, int[]),
   chef_leave_adjust(uuid, text, numeric, text), chef_leave(uuid),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),

@@ -575,7 +575,8 @@ var HELP = {
   eintritt: ['ma', 'Eintrittsdatum', 'Erster Arbeitstag. Ab hier zählen Soll und Urlaubsanspruch. Daran hängt das Arbeitsjahr für den Urlaub.'],
   urlaubstage: ['ma', 'Urlaubstage pro Arbeitsjahr', 'Urlaubsanspruch in Arbeitstagen. Bei 5 Tagen pro Woche meist 25 (5 Wochen), nach 25 Dienstjahren 30.'],
   resturlaub_heute: ['ma', 'Resturlaub heute', 'Nur für Personen, die schon länger da sind: der Urlaub, der heute noch offen ist (aus der Lohnverrechnung). Die App rechnet dann ab heute weiter. Leer lassen, wenn sie ab dem Eintrittsdatum rechnen soll.'],
-  za_start: ['ma', 'Zeitausgleich-Guthaben', 'Zeitausgleich-Tage, die die Person beim Anlegen schon gut hat. Später unter „Urlaub, ZA & Überstunden“ buchen.'],
+  za_start: ['ma', 'Guttage', 'Guttage (freie Tage als Zeitausgleich), die die Person beim Anlegen schon gut hat. Später unter „Urlaub, ZA & Überstunden“ buchen.'],
+  ot_start: ['ma', 'Plus-Stunden', 'Überstunden, die die Person beim Anlegen schon gut hat, z. B. aus der alten Stundenliste. Sie sind der Startwert des Überstunden-Kontos. Minusstunden mit Minus davor eingeben (z. B. -4). Später unter „Urlaub, ZA & Überstunden“ buchen.'],
   stichtag: ['ma', 'Stichtag', 'Ab diesem Tag führt die App Urlaubskonto und Überstunden-Konto. Ältere Einträge zählen dafür nicht. Meist der Tag, an dem die Person in die App übernommen wurde.'],
   resturlaub_stichtag: ['ma', 'Resturlaub am Stichtag', 'Der Urlaub, der am Stichtag noch offen war. Darauf rechnet die App den weiteren Anspruch und zieht genommenen Urlaub ab.'],
   b_art: ['kto', 'Was wird gebucht', 'Zeitausgleich und Urlaub in Tagen, Überstunden in Stunden. Damit lassen sich Guttage vergeben, Konten korrigieren oder Überstunden übertragen, auszahlen oder in Zeitausgleich umwandeln.'],
@@ -1060,7 +1061,8 @@ function chefPeople(d) {
     '<div class="two fields"><label class="lbl">Eintrittsdatum' + infoI('eintritt') + '<input type="date" id="add-entry" value="' + d.today + '"></label>' +
     '<label class="lbl">Urlaubstage pro Arbeitsjahr' + infoI('urlaubstage') + '<input type="number" id="add-vac" min="0" max="60" step="0.5" value="25" inputmode="decimal"></label></div>' +
     '<div class="two fields"><label class="lbl">Resturlaub heute (Tage)' + infoI('resturlaub_heute') + '<input type="number" id="add-vacopen" step="0.5" inputmode="decimal" placeholder="leer = ab Eintritt rechnen"></label>' +
-    '<label class="lbl">Zeitausgleich-Guthaben (Tage)' + infoI('za_start') + '<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
+    '<label class="lbl">Guttage' + infoI('za_start') + '<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
+    '<label class="lbl">Plus-Stunden' + infoI('ot_start') + '<input type="number" id="add-ot" step="0.25" value="0" inputmode="decimal" placeholder="z. B. 12,5 oder -4"></label>' +
     '<p class="small muted">Resturlaub nur ausfüllen, wenn die Person schon länger da ist: Dann rechnet die App ab heute mit diesem Wert weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum.</p>' +
     '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
     '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
@@ -1255,13 +1257,14 @@ app.addEventListener('submit', function (ev) {
     var days = +document.getElementById('add-days').value, hours = +String(document.getElementById('add-hours').value).replace(',', '.');
     if (!(days >= 1 && days <= 7) || !(hours >= 1 && hours <= 80)) { e.textContent = 'Bitte Arbeitstage (1 bis 7) und Stunden pro Woche (1 bis 80) angeben.'; return; }
     var entry = document.getElementById('add-entry').value, vac = num(document.getElementById('add-vac').value);
-    var vopen = num(document.getElementById('add-vacopen').value), za = num(document.getElementById('add-za').value);
+    var vopen = num(document.getElementById('add-vacopen').value), za = num(document.getElementById('add-za').value), ot = num(document.getElementById('add-ot').value);
     if (!entry) { e.textContent = 'Bitte das Eintrittsdatum angeben.'; return; }
     var alt = readAlt('add'); if (alt.error) { e.textContent = alt.error; return; }
     if (!(vac >= 0 && vac <= 60)) { e.textContent = 'Bitte die Urlaubstage pro Arbeitsjahr angeben (0 bis 60).'; return; }
+    if (!isNaN(ot) && Math.abs(ot) > 2000) { e.textContent = 'Die Plus-Stunden sind ungültig (-2000 bis 2000).'; return; }
     rpc('chef_add_employee', { p_name: name, p_username: user, p_pin: svnrDigits(svnr), p_days: days, p_hours: hours,
       p_entry: entry, p_vac: vac, p_vac_open: isNaN(vopen) ? null : vopen, p_za: isNaN(za) ? 0 : za,
-      p_alt_days: alt.days || null, p_alt_hours: alt.hours || null, p_alt_months: alt.months.length ? alt.months : null }).then(function (r) {
+      p_alt_days: alt.days || null, p_alt_hours: alt.hours || null, p_alt_months: alt.months.length ? alt.months : null, p_ot: isNaN(ot) ? 0 : ot }).then(function (r) {
       if (!r.ok) { e.textContent = r.error; return; }
       clearDrafts('add-'); loadOverview(); showCreds(name, user);
     }).catch(function (x) { e.textContent = x.message; });

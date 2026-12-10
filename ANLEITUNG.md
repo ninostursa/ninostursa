@@ -41,7 +41,7 @@ Die App besteht nur aus Dateien (`index.html`, `app.js`, `style.css`, `config.js
 ## 6. Erster Start
 
 1. App öffnen → **Anmeldung für Chefs → Konto anlegen**. Das erste Chef-Konto ist sofort aktiv und **Superadmin**.
-2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name, **Sozialversicherungsnummer** **Arbeitszyklus** (Arbeitstage und Stunden pro Woche, z. B. 5 Tage / 40 h), **Eintrittsdatum**, **Urlaubstage pro Arbeitsjahr** und bei Bedarf **Resturlaub** und **Zeitausgleich-Guthaben**. Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
+2. Reiter **Mitarbeiter**: alle Mitarbeiter anlegen, mit Name, **Sozialversicherungsnummer**, **Arbeitszyklus** (Arbeitstage und Stunden pro Woche, z. B. 5 Tage / 40 h), **Eintrittsdatum**, **Urlaubstage pro Arbeitsjahr** und bei Bedarf **Resturlaub**, **Guttage** und **Plus-Stunden** (Startwert des Überstunden-Kontos). Die App schlägt den Benutzernamen vor. Die SV-Nummer ist die PIN zum Anmelden. Sie wird nur verschlüsselt gespeichert und ist danach nirgends mehr sichtbar. Neue Mitarbeiter legt jeder Chef jederzeit genauso an.
 3. Weitere Chefs legen sich selbst ein Konto an. Der Superadmin gibt sie unter **Zu erledigen** oder **Einstellungen → Chefs** frei.
 
 ### Rollen
