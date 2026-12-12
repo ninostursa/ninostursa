@@ -448,6 +448,7 @@ function render() {
   var hadSearch = document.activeElement && document.activeElement.id === 'search';
   app.innerHTML = h;
   restoreDrafts();
+  if (v === 'chef' && st.tab === 'settings') { fillPushBox(document.getElementById('pushbox')); fillPushInfo(document.getElementById('pushinfo')); }
   var s = document.getElementById('search'); if (s && hadSearch) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
 }
 
@@ -478,12 +479,13 @@ function empLogin(username, pin, device) {
     if (!r.ok) return r.error;
     st.emp = { token: r.token, name: r.name, username: r.username, tablet: !!device };
     if (!device) { LS.set('empToken', r.token); LS.set('empName', r.name); LS.set('lastUser', r.username); }
-    closeDlg(); thisMonth(); go('emp'); loadEmpMonth(); armIdle();
+    closeDlg(); thisMonth(); go('emp'); loadEmpMonth(); armIdle(); pushResync();
     return true;
   }).catch(function (e) { return e.message; });
 }
 function empSignedOut(msg) {
   clearDrafts();
+  if (st.emp && !st.emp.tablet) pushDetach();
   if (st.emp && st.emp.token) rpc('emp_logout', { p_token: st.emp.token }).catch(function () {});
   var wasTablet = st.emp && st.emp.tablet;
   st.emp = null; st.month = null;
@@ -583,6 +585,8 @@ var HELP = {
   b_menge: ['kto', 'Tage bzw. Stunden', 'Positiv schreibt gut, negativ zieht ab. Beispiel Umwandlung: −8 Überstunden und +1 Zeitausgleich.'],
   b_notiz: ['kto', 'Notiz', 'Wofür die Buchung ist, z. B. „Überstunden Lese“ oder „ausbezahlt mit Novemberlohn“. Steht dauerhaft bei der Buchung, mit Name und Uhrzeit.'],
   sicherung: ['set', 'Sicherung', 'Lädt alle Daten als Datei herunter. Mindestens einmal im Monat machen und an zwei Orten aufheben.'],
+  push: ['set', 'Benachrichtigungen', 'Nachrichten aufs Handy, auch wenn die App zu ist. Mitarbeiter: Entscheidung über ihren Nachtrag und am Morgen eine Erinnerung, wenn für gestern ein Dienst ohne Ende oder gar nichts eingetragen ist (nur wenn die Woche laut Arbeitszyklus noch nicht voll ist). Chefs: jeder neue Nachtrag, Superadmins zusätzlich neue Chef-Konten. Einschalten muss es jede Person auf ihrem eigenen Gerät: Mitarbeiter unter „Menü“, Chefs hier. Am iPhone nur, wenn die App auf dem Home-Bildschirm liegt.'],
+  push_hour: ['set', 'Uhrzeit der Erinnerung', 'Um diese Uhrzeit bekommen Mitarbeiter eine Erinnerung für den Vortag, falls dort etwas fehlt. Bis 10 Uhr können sie es noch selbst eintragen, danach nur mehr als Nachtrag.'],
   tablets: ['set', 'Betriebs-Tablets', 'Ein Gerät, auf dem alle Namen als Kacheln erscheinen. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe abgemeldet, Chefs nach 5 Minuten.'],
   chefs: ['set', 'Chefs', 'Chefs dürfen alles außer andere Chefs verwalten. Superadmins können zusätzlich Chefs freischalten, entfernen und zum Superadmin machen.']
 };
@@ -701,9 +705,114 @@ function empDay(date) {
   }
 }
 
+/* ================================================================ Push-Benachrichtigungen
+   Das Gerät meldet sich beim Push-Dienst des Browsers an; die Adresse samt Schlüsseln liegt in push_subs.
+   Abmelden aus der App löscht nur die Zuordnung in der Datenbank. Die Erlaubnis im Browser bleibt, damit nach dem
+   nächsten Anmelden (auch einer anderen Person auf diesem Handy) das Gerät automatisch wieder zugeordnet wird. */
+function pushState() {
+  var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var home = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || !window.isSecureContext)
+    return ios && !home ? 'ios-home' : 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  return 'ok';
+}
+function pushAllowed() { return !(st.emp && st.emp.tablet) && !(st.chef && LS.get('device')) && (st.emp || st.chef); }
+function pushSub() { return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }); }
+function b64uBytes(b64) {
+  var s = b64.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  var bin = atob(s), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out;
+}
+function bytesB64u(buf) {
+  var b = new Uint8Array(buf), s = ''; for (var i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function pushSave(sub) {
+  var j = sub.toJSON(), a = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth };
+  var call = st.emp && !st.emp.tablet ? rpc('emp_push_subscribe', Object.assign({ p_token: st.emp.token }, a)) : st.chef ? rpc('chef_push_subscribe', a) : Promise.reject(new Error('Bitte zuerst anmelden.'));
+  return call.then(function (r) { if (r && r.ok === false) throw new Error(r.error); });
+}
+function pushEnable() {
+  return Notification.requestPermission().then(function (p) {
+    if (p !== 'granted') throw new Error('Benachrichtigungen wurden nicht erlaubt. Erlauben kann man sie in den Einstellungen des Handys bei „Stundenliste“.');
+    return rpc('push_public_key');
+  }).then(function (key) {
+    if (!key) throw new Error('Benachrichtigungen werden gerade noch eingerichtet. Bitte in ein paar Minuten nochmal versuchen.');
+    return navigator.serviceWorker.ready.then(function (reg) {
+      return reg.pushManager.getSubscription().then(function (old) {
+        // passt die vorhandene Anmeldung nicht mehr zum Schlüssel, neu anmelden
+        if (old && old.options && old.options.applicationServerKey && bytesB64u(old.options.applicationServerKey) !== key) return old.unsubscribe().then(function () { return null; });
+        return old;
+      }).then(function (old) { return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(key) }); });
+    });
+  }).then(pushSave);
+}
+function pushDisable() {
+  return pushSub().then(function (sub) {
+    if (!sub) return;
+    var ep = sub.endpoint;
+    return sub.unsubscribe().catch(function () {}).then(function () { return rpc('push_unsubscribe', { p_endpoint: ep }).catch(function () {}); });
+  });
+}
+// beim Abmelden: dieses Gerät bekommt keine Nachrichten mehr für die bisherige Person
+function pushDetach() {
+  if (pushState() !== 'ok') return;
+  pushSub().then(function (sub) { if (sub) rpc('push_unsubscribe', { p_endpoint: sub.endpoint }).catch(function () {}); }).catch(function () {});
+}
+// nach dem Anmelden: ist das Gerät schon angemeldet, gehört es ab jetzt dieser Person
+function pushResync() {
+  if (pushState() !== 'ok' || Notification.permission !== 'granted' || !pushAllowed()) return;
+  pushSub().then(function (sub) { if (sub) pushSave(sub).catch(function () {}); }).catch(function () {});
+}
+var PUSH_WHAT_EMP = 'Du bekommst eine Nachricht, wenn der Chef über deinen Nachtrag entschieden hat, und am Morgen eine Erinnerung, wenn für gestern noch etwas fehlt (bis 10 Uhr kannst du es selbst eintragen).';
+var PUSH_WHAT_CHEF = 'Du bekommst eine Nachricht bei jedem neuen Nachtrag und (als Superadmin) wenn ein neues Chef-Konto auf Freigabe wartet.';
+function fillPushBox(box) {
+  if (!box) return;
+  var what = st.chef ? PUSH_WHAT_CHEF : PUSH_WHAT_EMP, s = pushState();
+  function show(h) { box.innerHTML = h; }
+  if (!pushAllowed()) { show('<p class="small muted">Auf dem Betriebs-Tablet gibt es keine persönlichen Benachrichtigungen.</p>'); return; }
+  if (s === 'ios-home') { show('<p class="small">Am iPhone gehen Benachrichtigungen nur, wenn die Stundenliste auf dem <b>Home-Bildschirm</b> liegt: in Safari unten auf <b>Teilen</b> → <b>„Zum Home-Bildschirm“</b>, dann die App von dort öffnen und hier einschalten.</p>'); return; }
+  if (s === 'unsupported') { show('<p class="small muted">Dieser Browser unterstützt keine Benachrichtigungen.</p>'); return; }
+  if (s === 'denied') { show('<p class="small">Benachrichtigungen sind für die Stundenliste <b>blockiert</b>. Erlauben kann man sie in den Einstellungen des Handys (bzw. des Browsers) bei „Stundenliste“.</p>'); return; }
+  pushSub().then(function (sub) {
+    var on = !!sub && Notification.permission === 'granted';
+    show((on ? '<p class="small"><span class="chip ok">An</span> Benachrichtigungen sind auf diesem Gerät eingeschaltet.</p>' : '<p class="small muted">' + what + '</p>') +
+      '<p class="err" data-push-err></p><div class="row">' +
+      (on ? '<button type="button" class="btn sm" data-push="test">Test senden</button><button type="button" class="btn sm" data-push="off">Ausschalten</button>'
+          : '<button type="button" class="btn primary" data-push="on">Benachrichtigungen einschalten</button>') + '</div>');
+    if (on) pushSave(sub).catch(function () {});
+  }).catch(function (e) { show('<p class="err">' + esc(e.message) + '</p>'); });
+  box.onclick = function (ev) {
+    var b = ev.target.closest('[data-push]'); if (!b) return;
+    var a = b.getAttribute('data-push'), err = box.querySelector('[data-push-err]');
+    b.disabled = true; if (err) err.textContent = '';
+    var p = a === 'on' ? pushEnable().then(function () { toast('Benachrichtigungen eingeschaltet'); })
+          : a === 'off' ? pushDisable().then(function () { toast('Benachrichtigungen ausgeschaltet'); })
+          : (st.chef ? rpc('chef_push_test') : rpc('emp_push_test', { p_token: st.emp.token })).then(function (r) {
+              if (r && r.ok === false) throw new Error(r.error); toast('Test gesendet, kommt in wenigen Sekunden');
+            });
+    p.then(function () { fillPushBox(box); fillPushInfo(document.getElementById('pushinfo')); }).catch(function (e) { b.disabled = false; if (err) err.textContent = e.message; else toast(e.message); });
+  };
+}
+function fillPushInfo(el) {
+  if (!el) return;
+  rpc('chef_push_info').then(function (i) {
+    if (!i) return;
+    var hours = [6, 7, 8, 9].map(function (h) { return '<option value="' + h + '"' + (h === i.reminder_hour ? ' selected' : '') + '>' + h + ':00 Uhr</option>'; }).join('');
+    el.innerHTML = (i.ready ? '' : '<div class="notice"><span>Die Benachrichtigungen sind in Supabase noch <b>nicht fertig eingerichtet</b> (Edge Function „push“ fehlt oder läuft nicht). Siehe ANLEITUNG.md, Abschnitt „Push-Benachrichtigungen“.</span></div>') +
+      '<p class="small">Eingeschaltet bei <b>' + i.employees + '</b> ' + (i.employees === 1 ? 'Mitarbeiter' : 'Mitarbeitern') + ' und <b>' + i.chefs + '</b> ' + (i.chefs === 1 ? 'Chef' : 'Chefs') +
+      ' · gesendet (24 h): ' + i.sent_24h + (i.waiting ? ' · wartend: ' + i.waiting : '') + (i.failed ? ' · <span class="err">nicht zustellbar: ' + i.failed + '</span>' : '') + '</p>' +
+      '<label class="lbl">Morgen-Erinnerung an Mitarbeiter um' + infoI('push_hour') + '<select id="push-hour">' + hours + '</select></label>';
+    var sel = document.getElementById('push-hour');
+    sel.onchange = function () { rpc('chef_push_hour', { p_hour: +sel.value }).then(function (r) { toast(r.ok ? 'Gespeichert' : r.error); }).catch(function (e) { toast(e.message); }); };
+  }).catch(function () {});
+}
+
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
+    '<div class="pushsec"><p class="lbl">Benachrichtigungen' + infoI('push') + '</p><div id="pushbox"></div></div>' +
     '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
+  fillPushBox(document.getElementById('pushbox'));
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
     if (d === 'no') closeDlg();
@@ -763,14 +872,14 @@ function chefEnter() {
     st.chef = { email: s.email, admin: !!s.admin };
     if (!s.approved) { go('chef-wait'); return; }
     if (st.emp) { st.emp = null; }
-    thisMonth(); st.tab = st.tab || 'todo'; go('chef'); loadOverview(); armIdle();
+    thisMonth(); st.tab = st.tab || 'todo'; go('chef'); loadOverview(); armIdle(); pushResync();
   }).catch(function (e) { toast(e.message); go('chef-login'); });
 }
 function viewChefWait() {
   return '<section class="panel card-login stack">' + brand() + '<h2>Konto wartet auf Freigabe</h2><p>Das Chef-Konto <b>' + esc(st.chef && st.chef.email) + '</b> ist angelegt. Ein Superadmin muss es noch freigeben (Einstellungen → Chefs).</p>' +
     '<div class="row"><button class="btn primary grow" data-act="chef-recheck">Nochmal prüfen</button><button class="btn grow" data-act="chef-logout">Abmelden</button></div></section>';
 }
-function chefLogout() { clearDrafts(); sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
+function chefLogout() { clearDrafts(); pushDetach(); sb.auth.signOut().finally(function () { st.chef = null; st.ov = null; go(LS.get('device') ? 'tablet' : 'login'); }); }
 
 /* ================================================================ Chef: Dashboard */
 function loadOverview() {
@@ -1080,7 +1189,8 @@ function chefPeople(d) {
 
 function chefSettings(d) {
   var dev = LS.get('device');
-  return '<section class="panel"><h2>Sicherung' + infoI('sicherung') + '</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
+  return '<section class="panel"><h2>Benachrichtigungen' + infoI('push') + '</h2><div id="pushbox"></div><div id="pushinfo" class="stack"></div></section>' +
+    '<section class="panel"><h2>Sicherung' + infoI('sicherung') + '</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
     '<p class="small">Letzte Sicherung: <b>' + (d.last_backup ? esc(stamp(d.last_backup.at)) + ' · ' + esc(d.last_backup.by) : 'noch keine') + '</b></p>' +
     '<div class="row"><button class="btn primary" data-act="backup">Sicherung herunterladen</button></div></section>' +
     '<section class="panel"><h2>Betriebs-Tablets' + infoI('tablets') + '</h2><p class="muted small">Auf einem freigeschalteten Tablet sieht man alle Namen als Kacheln. Mitarbeiter-Anmeldungen dort enden nach kurzer Zeit automatisch.</p>' +
@@ -1292,7 +1402,7 @@ function boot() {
     var tok = LS.get('empToken');
     if (tok && !LS.get('device')) {
       st.emp = { token: tok, name: LS.get('empName') || '', username: LS.get('lastUser') || '', tablet: false };
-      thisMonth(); go('emp'); loadEmpMonth();
+      thisMonth(); go('emp'); loadEmpMonth(); pushResync();
     } else go(LS.get('device') ? 'tablet' : 'login');
   });
 }

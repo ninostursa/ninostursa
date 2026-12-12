@@ -108,6 +108,41 @@ Wer z. B. von November bis März 4 Tage und sonst 5 Tage arbeitet: unter **Mitar
 - Abgezogen werden nur Tage, die laut Wochen-Zyklus zählen. Urlaub oder Zeitausgleich an einem Feiertag zählt nicht.
 - Der Stand („Urlaub übrig“, „Zeitausgleich übrig“) steht unter jeder Stundenliste und in der Mitarbeiterliste.
 
+## Push-Benachrichtigungen
+
+Nachrichten aufs Handy, auch wenn die App geschlossen ist:
+
+- **Mitarbeiter**: wenn der Chef über ihren Nachtrag entschieden hat (mit Begründung), und am Morgen (Standard 8:00 Uhr) eine Erinnerung für den Vortag, wenn dort ein Dienst ohne Ende steht oder gar nichts eingetragen ist, obwohl die Woche laut Arbeitszyklus noch nicht voll ist. Bis 10:00 Uhr können sie es dann noch selbst eintragen.
+- **Chefs**: bei jedem neuen Nachtrag. **Superadmins** zusätzlich, wenn ein neues Chef-Konto auf Freigabe wartet.
+
+Kosten: keine (im Gratis-Tarif von Supabase enthalten).
+
+### Einmal einrichten (am Computer)
+
+1. **schema.sql** wie gewohnt im SQL Editor komplett ausführen. Das schaltet die Erweiterungen `pg_cron` und `pg_net` ein und legt einen Auftrag an, der jede Minute prüft, ob etwas zu senden ist.
+2. Im Supabase-Dashboard links **Edge Functions** → **Deploy a new function** → **Via Editor**.
+3. Als Namen genau **`push`** eintragen. Den Beispiel-Code komplett löschen und den Inhalt der Datei `supabase/functions/push/index.ts` aus diesem Projekt einfügen. **Deploy** klicken.
+4. Bei der Funktion `push` die Einstellungen öffnen (**Details** bzw. **Settings**) und **„Verify JWT“ / „Enforce JWT verification“ ausschalten**, dann speichern. Die Datenbank ruft die Funktion ohne Anmeldung auf. Mehr als bereits wartende Nachrichten verschicken kann man über sie nicht.
+5. 1–2 Minuten warten. Dann in der App **Chef → Einstellungen → Benachrichtigungen**: Der gelbe Hinweis „noch nicht fertig eingerichtet“ ist weg. **Benachrichtigungen einschalten** → **Test senden**.
+
+Geheime Schlüssel braucht es dafür keine: Die Funktion erzeugt die nötigen Schlüssel beim ersten Lauf selbst und legt sie in der Datenbank ab.
+
+### Einschalten am Handy
+
+Jede Person schaltet es auf ihrem eigenen Gerät ein: Mitarbeiter unter **Menü → Benachrichtigungen einschalten**, Chefs unter **Einstellungen**. Das Handy fragt dann, ob die Stundenliste Mitteilungen senden darf, hier **Erlauben** tippen.
+
+- **iPhone**: geht nur, wenn die App auf dem **Home-Bildschirm** liegt (siehe oben, „Handy und Tablet“) und von dort geöffnet wird, ab iOS 16.4.
+- **Android**: in Chrome direkt, auf dem Home-Bildschirm genauso.
+- Auf dem **Betriebs-Tablet** gibt es keine persönlichen Benachrichtigungen.
+- Wer sich abmeldet, bekommt auf diesem Gerät keine Nachrichten mehr. Meldet sich danach jemand an, gehen sie an diese Person.
+
+### Wenn nichts ankommt
+
+- Chef → Einstellungen → Benachrichtigungen: Steht dort „noch nicht fertig eingerichtet“, Schritt 2–4 prüfen.
+- Supabase → **Edge Functions → push → Logs**: Fehler der Funktion.
+- Supabase → **Integrations → Cron** (bzw. **Database → Cron Jobs**): Der Auftrag `stundenliste-push` muss dort stehen und jede Minute laufen.
+- Am Handy: In den Einstellungen bei „Stundenliste“ müssen Mitteilungen erlaubt sein. Fokus/Nicht stören unterdrückt sie.
+
 ## Sicherung
 
 Im Chef-Bereich unter **Einstellungen → Sicherung herunterladen**, mindestens einmal im Monat. Die Datei an zwei Orten aufheben. Ist die letzte Sicherung älter als einen Monat, erinnert die App daran.

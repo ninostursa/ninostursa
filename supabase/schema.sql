@@ -909,13 +909,302 @@ begin
   return res;
 end $$;
 
+-- ---------------------------------------------------------------- Push-Benachrichtigungen
+-- Ablauf: Ereignisse (Nachtrag, Entscheidung, Erinnerung) legen Nachrichten in push_queue ab. Jede Minute prüft pg_cron
+-- (push_tick), ob etwas zu senden ist, und ruft dann die Edge Function „push“ auf. Die holt die Nachrichten mit
+-- push_claim ab, verschlüsselt sie (Web Push) und meldet mit push_result zurück, was angekommen ist.
+
+-- Geräte, die Benachrichtigungen bekommen (ein Eintrag pro Browser/Handy)
+create table if not exists push_subs (
+  id           uuid primary key default gen_random_uuid(),
+  endpoint     text not null unique check (endpoint ~ '^https://' and length(endpoint) < 1000),
+  p256dh       text not null check (length(p256dh) between 40 and 200),
+  auth         text not null check (length(auth) between 10 and 100),
+  employee_id  uuid references employees(id) on delete cascade,
+  chef_user_id uuid references chefs(user_id) on delete cascade,
+  created_at   timestamptz not null default now(),
+  check ((employee_id is null) <> (chef_user_id is null))
+);
+create index if not exists push_subs_emp on push_subs(employee_id);
+create index if not exists push_subs_chef on push_subs(chef_user_id);
+
+create table if not exists push_queue (
+  id          bigserial primary key,
+  sub_id      uuid not null references push_subs(id) on delete cascade,
+  payload     jsonb not null,
+  created_at  timestamptz not null default now(),
+  tries       int not null default 0,
+  claimed_at  timestamptz,
+  sent_at     timestamptz,
+  last_status int
+);
+create index if not exists push_queue_open on push_queue(id) where sent_at is null;
+
+-- Einstellungen und Schlüssel (der private Schlüssel ist nur für die Edge Function lesbar)
+create table if not exists push_config (
+  id            int primary key default 1 check (id = 1),
+  function_url  text,
+  vapid_public  text,
+  vapid_private jsonb,
+  reminder_hour int not null default 8 check (reminder_hour between 0 and 9),
+  last_reminder date
+);
+-- Adresse der Edge Function dieses Projekts
+insert into push_config(id, function_url) values (1, 'https://qhsykjhqmlvrodrqdfwi.supabase.co/functions/v1/push')
+on conflict (id) do nothing;
+
+alter table push_subs   enable row level security;
+alter table push_queue  enable row level security;
+alter table push_config enable row level security;
+revoke all on push_subs, push_queue, push_config from anon, authenticated;
+
+-- Erweiterungen für den Minuten-Takt und den Aufruf der Edge Function. Lokal ohne Supabase fehlen sie: dann ohne Takt.
+do $$ begin
+  create extension if not exists pg_net with schema extensions;
+exception when others then raise notice 'pg_net nicht verfügbar: %', sqlerrm; end $$;
+do $$ begin
+  create extension if not exists pg_cron;
+exception when others then raise notice 'pg_cron nicht verfügbar: %', sqlerrm; end $$;
+
+-- Edge Function anstoßen (asynchron, nach dem Speichern). Fehlt pg_net, passiert einfach nichts.
+create or replace function push_kick() returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare u text := (select function_url from push_config where id = 1);
+begin
+  if u is null then return; end if;
+  perform net.http_post(url := u, body := '{}'::jsonb, headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+exception when others then null;
+end $$;
+
+create or replace function push_msg(p_title text, p_body text, p_tag text) returns jsonb
+language sql immutable as $$
+  select jsonb_build_object('title', p_title, 'body', p_body, 'tag', p_tag, 'url', './')
+$$;
+create or replace function push_to_emp(p_emp uuid, p_title text, p_body text, p_tag text) returns int
+language sql volatile security definer set search_path = public, extensions, pg_temp as $$
+  with i as (insert into push_queue(sub_id, payload) select id, push_msg(p_title, p_body, p_tag) from push_subs where employee_id = p_emp returning 1)
+  select count(*)::int from i
+$$;
+-- an alle freigegebenen Chefs, mit p_admin nur an Superadmins
+create or replace function push_to_chefs(p_title text, p_body text, p_tag text, p_admin boolean default false) returns int
+language sql volatile security definer set search_path = public, extensions, pg_temp as $$
+  with i as (insert into push_queue(sub_id, payload)
+             select s.id, push_msg(p_title, p_body, p_tag) from push_subs s join chefs c on c.user_id = s.chef_user_id
+              where c.approved and (not p_admin or c.role = 'admin') returning 1)
+  select count(*)::int from i
+$$;
+
+create or replace function push_day(d date) returns text language sql immutable as $$
+  select (array['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])[extract(isodow from d)::int] || ' ' || to_char(d, 'DD.MM.')
+$$;
+create or replace function push_what(r requests) returns text language sql immutable as $$
+  select case r.kind when 'w' then 'Arbeit ' || to_char(r.von, 'HH24:MI') || '–' || coalesce(to_char(r.bis, 'HH24:MI'), '?')
+                     when 'f' then 'Frei' when 'ks' then 'Krankenstand' when 'u' then 'Urlaub' when 'za' then 'Zeitausgleich'
+                     when 'del' then 'Eintrag löschen' else r.kind end
+$$;
+
+-- Nachtrag gestellt → Chefs; Nachtrag entschieden → Mitarbeiter
+create or replace function push_on_request() returns trigger
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare n int := 0; nm text;
+begin
+  if new.status = 'pending' and (tg_op = 'INSERT' or old.status is distinct from 'pending') then
+    select name into nm from employees where id = new.employee_id;
+    n := push_to_chefs('Neuer Nachtrag: ' || nm, push_day(new.work_date) || ' · ' || push_what(new) ||
+                       coalesce(' · „' || new.note || '“', ''), 'nachtrag-' || new.employee_id || '-' || new.work_date);
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status in ('approved', 'rejected') then
+    n := push_to_emp(new.employee_id, case when new.status = 'approved' then 'Nachtrag freigegeben' else 'Nachtrag abgelehnt' end,
+                     'Dein Nachtrag für ' || push_day(new.work_date) || ' (' || push_what(new) || ')' ||
+                     case when new.status = 'approved' then ' wurde freigegeben.' else ' wurde abgelehnt.' end ||
+                     coalesce(' Chef: „' || new.decision_note || '“', ''), 'nachtrag-' || new.id);
+  end if;
+  if n > 0 then perform push_kick(); end if;
+  return null;
+end $$;
+drop trigger if exists push_requests on requests;
+create trigger push_requests after insert or update of status on requests for each row execute function push_on_request();
+
+-- Neues Chef-Konto wartet → Superadmins
+create or replace function push_on_chef() returns trigger
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+begin
+  if not new.approved and push_to_chefs('Neues Chef-Konto', coalesce(new.email, '?') || ' wartet auf Freigabe (Einstellungen → Chefs).',
+                                        'chef-' || new.user_id, true) > 0 then
+    perform push_kick();
+  end if;
+  return null;
+end $$;
+drop trigger if exists push_chefs on chefs;
+create trigger push_chefs after insert on chefs for each row execute function push_on_chef();
+
+-- Morgen-Erinnerung für den Vortag (bis 10:00 ist er noch offen):
+--  · Dienst ohne Ende („bis“ fehlt)
+--  · gar nichts eingetragen, obwohl die Woche laut Arbeitszyklus noch nicht voll ist
+--    (ist sie voll, gilt der Tag als frei und es kommt keine Erinnerung)
+create or replace function push_reminders(p_day date) returns int
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare e record; n int := 0; dd text := push_day(p_day);
+begin
+  for e in select emp.id, x.kind, x.bis, x.work_date is not null as has_entry,
+                  (select count(*) from entries y where y.employee_id = emp.id and y.kind <> 'f'
+                      and y.work_date between week_start(p_day) and week_end(p_day)) as week_n,
+                  cycle_days(emp.id, week_start(p_day)) as cyc,
+                  exists (select 1 from requests r where r.employee_id = emp.id and r.work_date = p_day and r.status = 'pending') as req
+             from employees emp left join entries x on x.employee_id = emp.id and x.work_date = p_day
+            where emp.active and (emp.entry_date is null or emp.entry_date <= p_day)
+              and exists (select 1 from push_subs s where s.employee_id = emp.id) loop
+    if e.req then continue; end if;
+    if e.kind = 'w' and e.bis is null then
+      n := n + push_to_emp(e.id, 'Ende fehlt', 'Bei deinem Dienst am ' || dd || ' fehlt noch das Ende. Bitte bis heute 10:00 Uhr eintragen.', 'erinnerung');
+    elsif not e.has_entry and e.cyc is not null and e.week_n < e.cyc then
+      n := n + push_to_emp(e.id, 'Gestern nichts eingetragen', 'Falls du am ' || dd || ' gearbeitet hast: bitte bis heute 10:00 Uhr eintragen.', 'erinnerung');
+    end if;
+  end loop;
+  return n;
+end $$;
+
+-- Läuft jede Minute (pg_cron): Erinnerung einmal am Morgen, alte Nachrichten aufräumen, bei Bedarf senden lassen.
+create or replace function push_tick() returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare c push_config; h int := extract(hour from now() at time zone 'Europe/Vienna')::int; td date := vienna_today();
+begin
+  select * into c from push_config where id = 1;
+  if c.id is null then return; end if;
+  if h >= c.reminder_hour and h < 10 and c.last_reminder is distinct from td then
+    update push_config set last_reminder = td where id = 1;
+    perform push_reminders(td - 1);
+  end if;
+  delete from push_queue where created_at < now() - interval '7 days';
+  if c.vapid_public is null or exists (select 1 from push_queue where sent_at is null and tries < 5
+                                         and (claimed_at is null or claimed_at < now() - interval '2 minutes')) then
+    perform push_kick();
+  end if;
+end $$;
+
+do $$ begin
+  -- gleicher Name: ein vorhandener Auftrag wird überschrieben, nicht verdoppelt
+  perform cron.schedule('stundenliste-push', '* * * * *', 'select public.push_tick()');
+exception when others then raise notice 'Kein Minuten-Takt eingerichtet: %', sqlerrm; end $$;
+
+-- Nur für die Edge Function (service_role): Schlüssel, Nachrichten abholen, Ergebnis melden
+create or replace function push_claim(p_limit int default 200) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare c push_config; items jsonb;
+begin
+  select * into c from push_config where id = 1;
+  with pick as (select q.id from push_queue q
+                 where q.sent_at is null and q.tries < 5 and (q.claimed_at is null or q.claimed_at < now() - interval '2 minutes')
+                 order by q.id limit least(greatest(p_limit, 1), 500) for update skip locked),
+       u as (update push_queue q set tries = q.tries + 1, claimed_at = now() from pick where q.id = pick.id returning q.id, q.sub_id, q.payload)
+  select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth, 'payload', u.payload)), '[]'::jsonb)
+    into items from u join push_subs s on s.id = u.sub_id;
+  return jsonb_build_object('vapid_public', c.vapid_public, 'vapid_private', c.vapid_private, 'items', items);
+end $$;
+
+-- setzt die Schlüssel nur, wenn noch keine da sind, und liefert die gültigen zurück
+drop function if exists push_set_vapid(text, jsonb);
+create or replace function push_set_vapid(p_public text, p_private jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  update push_config set vapid_public = p_public, vapid_private = p_private where id = 1 and vapid_public is null;
+  return (select jsonb_build_object('vapid_public', vapid_public, 'vapid_private', vapid_private) from push_config where id = 1);
+end $$;
+
+-- p_results: [{id, status}] — 2xx = angekommen, 404/410 = Gerät gibt es nicht mehr (wird entfernt)
+create or replace function push_result(p_results jsonb) returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  update push_queue q set sent_at = case when (r->>'status')::int between 200 and 299 then now() end,
+         last_status = (r->>'status')::int
+    from jsonb_array_elements(p_results) r where q.id = (r->>'id')::bigint;
+  delete from push_subs s using push_queue q, jsonb_array_elements(p_results) r
+   where q.id = (r->>'id')::bigint and s.id = q.sub_id and (r->>'status')::int in (404, 410);
+end $$;
+
+-- Für die App
+create or replace function push_public_key() returns text
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select vapid_public from push_config where id = 1
+$$;
+create or replace function push_save(p_endpoint text, p_p256dh text, p_auth text, p_emp uuid, p_chef uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  insert into push_subs(endpoint, p256dh, auth, employee_id, chef_user_id) values (p_endpoint, p_p256dh, p_auth, p_emp, p_chef)
+  on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
+     employee_id = excluded.employee_id, chef_user_id = excluded.chef_user_id;
+  return jsonb_build_object('ok', true);
+exception when check_violation then
+  return jsonb_build_object('ok', false, 'error', 'Dieses Gerät meldet ungültige Daten für Benachrichtigungen.');
+end $$;
+create or replace function emp_push_subscribe(p_token text, p_endpoint text, p_p256dh text, p_auth text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token);
+begin
+  if exists (select 1 from sessions where token_hash = hash_token(p_token) and on_tablet) then
+    return jsonb_build_object('ok', false, 'error', 'Auf dem Betriebs-Tablet gibt es keine persönlichen Benachrichtigungen.'); end if;
+  return push_save(p_endpoint, p_p256dh, p_auth, me, null);
+end $$;
+create or replace function chef_push_subscribe(p_endpoint text, p_p256dh text, p_auth text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  return push_save(p_endpoint, p_p256dh, p_auth, null, auth.uid());
+end $$;
+-- Abmelden vom Gerät: wer die (geheime) Geräteadresse kennt, darf sie löschen
+create or replace function push_unsubscribe(p_endpoint text) returns void
+language sql volatile security definer set search_path = public, extensions, pg_temp as $$
+  delete from push_subs where endpoint = p_endpoint
+$$;
+create or replace function emp_push_test(p_token text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token);
+begin
+  if push_to_emp(me, 'Test', 'Benachrichtigungen funktionieren.', 'test') = 0 then
+    return jsonb_build_object('ok', false, 'error', 'Für dich ist noch kein Gerät eingetragen.'); end if;
+  perform push_kick();
+  return jsonb_build_object('ok', true);
+end $$;
+create or replace function chef_push_test() returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare n int;
+begin
+  perform require_chef();
+  with i as (insert into push_queue(sub_id, payload) select id, push_msg('Test', 'Benachrichtigungen funktionieren.', 'test')
+               from push_subs where chef_user_id = auth.uid() returning 1) select count(*) into n from i;
+  if n = 0 then return jsonb_build_object('ok', false, 'error', 'Für dich ist noch kein Gerät eingetragen.'); end if;
+  perform push_kick();
+  return jsonb_build_object('ok', true);
+end $$;
+-- Für die Chef-Einstellungen: wer hat Benachrichtigungen an, läuft der Takt, gibt es Fehler
+create or replace function chef_push_info() returns jsonb
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select jsonb_build_object(
+    'ready', (select vapid_public is not null from push_config where id = 1),
+    'reminder_hour', (select reminder_hour from push_config where id = 1),
+    'employees', (select count(distinct employee_id) from push_subs where employee_id is not null),
+    'chefs', (select count(distinct chef_user_id) from push_subs where chef_user_id is not null),
+    'sent_24h', (select count(*) from push_queue where sent_at > now() - interval '1 day'),
+    'waiting', (select count(*) from push_queue where sent_at is null and tries < 5),
+    'failed', (select count(*) from push_queue where sent_at is null and tries >= 5 and created_at > now() - interval '7 days'))
+  where is_chef()
+$$;
+create or replace function chef_push_hour(p_hour int) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  if p_hour is null or p_hour not between 0 and 9 then return jsonb_build_object('ok', false, 'error', 'Bitte eine Uhrzeit zwischen 0 und 9 Uhr wählen.'); end if;
+  update push_config set reminder_hour = p_hour where id = 1;
+  return jsonb_build_object('ok', true);
+end $$;
+
 -- ---------------------------------------------------------------- Rechte
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function
   device_employees(text), emp_login(text, text, text), emp_logout(text), emp_month(text, int, int),
   emp_save(text, date, text, time, time, int), emp_request(text, date, text, time, time, int, text),
-  emp_cancel_request(text, uuid)
+  emp_cancel_request(text, uuid),
+  push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text)
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
@@ -923,5 +1212,10 @@ grant execute on function
   chef_update_employee(uuid, text, boolean, int, numeric, date, numeric, date, numeric, int, numeric, int[]),
   chef_leave_adjust(uuid, text, numeric, text), chef_leave(uuid),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
-  chef_history(uuid, date), chef_backup()
+  chef_history(uuid, date), chef_backup(),
+  chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int)
 to authenticated;
+-- nur für die Edge Function „push“
+do $$ begin
+  grant execute on function push_claim(int), push_set_vapid(text, jsonb), push_result(jsonb) to service_role;
+exception when undefined_object then raise notice 'Rolle service_role fehlt (nur lokal)'; end $$;

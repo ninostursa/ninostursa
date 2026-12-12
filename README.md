@@ -6,10 +6,11 @@ Web-App zur Arbeitszeiterfassung. Ersetzt die Papierlisten: Mitarbeiter tragen a
 - Chef-Dashboard: offene Nachträge, Dienste ohne Ende, gesperrte Konten, Monatsübersicht aller Mitarbeiter, CSV-Export für Excel, Drucken, Mitarbeiterverwaltung, Sicherung.
 - Schichten über Mitternacht, Krankenstand, Urlaub, frei. Österreichische Feiertage hervorgehoben.
 - Monatsabrechnung: gearbeitete Feiertage, Krankenstand und Urlaub mit Gutschrift laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).
-- Urlaubskonto nach österreichischer Regel und Zeitausgleich-Guthaben; Mitarbeiter können nur nehmen, was übrig ist.
+- Urlaubskonto nach österreichischer Regel und Guttage (Zeitausgleich); Mitarbeiter können nur nehmen, was übrig ist.
 - Arbeitszyklus pro Mitarbeiter, auch als Wechselsystem nach Monaten (z. B. Winter 4 Tage, Sommer 5 Tage).
 - Soll-Ist-Vergleich pro Monat und Überstunden-Konto mit Buchungen durch die Chefs.
 - Jede Änderung wird protokolliert.
+- Push-Benachrichtigungen: Erinnerung an fehlende Einträge, Nachtrag an Chefs, Entscheidung an Mitarbeiter (Supabase Edge Function `supabase/functions/push`, pg_cron).
 
 Einrichtung: siehe [ANLEITUNG.md](ANLEITUNG.md).
 
