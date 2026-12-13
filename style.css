@@ -60,6 +60,9 @@ textarea { padding: 10px 12px; min-height: 80px; resize: vertical; }
 .lbl input, .lbl textarea { font-size: 1.05rem; font-weight: 500; color: var(--ink); }
 .err { color: var(--danger); font-weight: 600; font-size: .9rem; }
 .err:empty { display: none; }
+#pushbox { display: flex; flex-direction: column; gap: 14px; }
+#pushbox > p { margin: 0; }
+#pushinfo { margin-top: 6px; }
 
 .notice { background: var(--pending); color: var(--pending-ink); border-radius: 10px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .notice.bad { background: var(--ks); color: var(--ks-ink); }
