@@ -1032,6 +1032,14 @@ function fillPushBox(box) {
   box.onclick = function (ev) {
     var b = ev.target.closest('[data-push]'); if (!b) return;
     var a = b.getAttribute('data-push'), err = box.querySelector('[data-push-err]');
+    if (a === 'off') {
+      b.parentNode.outerHTML = '<div class="pushwarn"><p class="small"><b>Wirklich ausschalten?</b> Dann bekommst du auf diesem Gerät keine Push-Nachrichten mehr, ' +
+        (st.chef ? 'z. B. zu neuen Nachträgen, Urlaubsanträgen und Krankmeldungen.' : 'z. B. keine Erinnerung bei fehlenden Einträgen, keine Antwort auf Nachträge und Urlaubsanträge und keinen neuen Dienstplan.') +
+        '</p><div class="row"><button type="button" class="btn sm" data-push="keep">Abbrechen</button><button type="button" class="btn sm danger" data-push="off2">Ja, ausschalten</button></div></div>';
+      return;
+    }
+    if (a === 'keep') { fillPushBox(box); return; }
+    if (a === 'off2') a = 'off';
     b.disabled = true; if (err) err.textContent = '';
     var p = a === 'on' ? pushEnable().then(function () { toast('Benachrichtigungen eingeschaltet'); })
           : a === 'off' ? pushDisable().then(function () { toast('Benachrichtigungen ausgeschaltet'); })
@@ -1163,13 +1171,12 @@ function installGuide(auto) {
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
     '<div class="pushsec"><p class="lbl">Benachrichtigungen' + infoI('push') + '</p><div id="pushbox"></div></div>' +
-    (devKind() !== 'desktop' && !isStandalone() ? '<button class="btn" data-d="install">App aufs Handy legen</button>' : '') +
-    '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
+    '<div class="menusec">' + (devKind() !== 'desktop' && !isStandalone() ? '<button class="btn" data-d="install">App aufs Handy legen</button>' : '') + '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div></div>');
   fillPushBox(document.getElementById('pushbox'));
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
     if (d === 'no') closeDlg();
-    else if (d === 'out') empSignedOut('Abgemeldet');
+    else if (d === 'out') confirmDlg('Wirklich abmelden?', 'Zum nächsten Eintragen musst du dich wieder mit Benutzername und PIN anmelden.', 'Abmelden', function () { empSignedOut('Abgemeldet'); });
     else if (d === 'install') installGuide(false);
     else if (d === 'help') { openDlg('<div class="stack helpdlg"><h2>Hilfe</h2>' + helpHtml(false) + '<button class="btn" data-d="no">Schließen</button></div>'); }
   };
@@ -2276,7 +2283,7 @@ app.addEventListener('click', function (ev) {
     else if (a === 'chef-login') { st.chefMode = 'in'; sb.auth.getSession().then(function (r) { if (r.data.session) chefEnter(); else go('chef-login'); }); }
     else if (a === 'to-login') go(LS.get('device') ? 'tablet' : 'login');
     else if (a.indexOf('chefmode-') === 0) { st.chefMode = a.slice(9); render(); }
-    else if (a === 'chef-logout') chefLogout();
+    else if (a === 'chef-logout') confirmDlg('Wirklich abmelden?', 'Zum nächsten Mal musst du dich wieder mit E-Mail und Passwort anmelden.', 'Abmelden', chefLogout);
     else if (a === 'chef-recheck') chefEnter();
     else if (a === 'emp-logout') empSignedOut();
     else if (a === 'emp-menu') empMenu();

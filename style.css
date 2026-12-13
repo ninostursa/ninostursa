@@ -423,3 +423,7 @@ table.cal tfoot td, table.cal tfoot th { font-weight: 700; height: 30px; }
 .ptrows { display: flex; flex-direction: column; gap: 6px; }
 .ptrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ptrow > span { font-weight: 600; min-width: 92px; }
+
+.menusec { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 14px; display: grid; gap: 10px; }
+.pushwarn { background: var(--pending); color: var(--pending-ink); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.pushwarn p { margin: 0; }
