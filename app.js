@@ -472,6 +472,7 @@ function viewLogin() {
     '<p class="err" id="login-err"></p>' +
     '<button class="btn primary" id="login-ok">Anmelden</button>' +
     '<p class="muted small">Die Nummer steht auf deiner e-card. Klappt die Anmeldung nicht, frag den Chef.</p></form></section>' +
+    (devKind() !== 'desktop' && !isStandalone() ? '<p class="center"><button class="btn quiet sm" data-act="install-guide">So legst du die App aufs Handy</button></p>' : '') +
     '<p class="center"><button class="btn quiet sm" data-act="chef-login">Anmeldung für Chefs</button></p>';
 }
 function empLogin(username, pin, device) {
@@ -761,8 +762,38 @@ function pushDetach() {
 }
 // nach dem Anmelden: ist das Gerät schon angemeldet, gehört es ab jetzt dieser Person
 function pushResync() {
-  if (pushState() !== 'ok' || Notification.permission !== 'granted' || !pushAllowed()) return;
-  pushSub().then(function (sub) { if (sub) pushSave(sub).catch(function () {}); }).catch(function () {});
+  if (!pushAllowed()) return;
+  if (pushState() !== 'ok' || Notification.permission !== 'granted') { welcome(); return; }
+  pushSub().then(function (sub) { if (sub) pushSave(sub).catch(function () {}); else welcome(); }).catch(function () {});
+}
+/* Nach dem Anmelden einmal nachfragen, solange auf diesem Gerät keine Benachrichtigungen eingeschaltet sind.
+   „Später“ fragt nach 3 Tagen wieder, „Nicht mehr fragen“ nie wieder (umstellbar im Menü bzw. in den Einstellungen). */
+function pushNudgeKey() { return 'pushAsk:' + (st.chef ? 'c:' + st.chef.email : st.emp ? 'e:' + st.emp.username : ''); }
+function pushNudge() {
+  if (pushState() !== 'ok') return;
+  var k = pushNudgeKey(), until = LS.get(k);
+  if (until === 'never' || (until && Date.now() < +until)) return;
+  setTimeout(function () {
+    if (dlg.open || !pushAllowed() || pushNudgeKey() !== k) return;
+    var where = st.chef ? '<b>Einstellungen → Benachrichtigungen</b>' : 'oben rechts unter <b>Menü</b>';
+    openDlg('<div class="stack"><h2>Benachrichtigungen</h2>' +
+      '<div id="pushbox"></div>' +
+      '<p class="small muted">Das geht auch später jederzeit ' + where + '.</p>' +
+      '<div class="row"><button class="btn grow" data-n="later">Später</button><button class="btn quiet grow" data-n="never">Nicht mehr fragen</button></div></div>');
+    var box = document.getElementById('pushbox');
+    fillPushBox(box);
+    var inner = box.onclick;
+    box.onclick = function (ev) {
+      inner(ev);
+      var b = ev.target.closest('[data-push="on"]');
+      if (b) var t = setInterval(function () { if (!dlg.open) return clearInterval(t); if (box.querySelector('[data-push="test"]')) { clearInterval(t); LS.set(k, null); closeDlg(); } }, 300);
+    };
+    dlg.onclick = function (ev) {
+      var b = ev.target.closest('[data-n]'); if (!b) return;
+      LS.set(k, b.getAttribute('data-n') === 'never' ? 'never' : String(Date.now() + 3 * 864e5));
+      closeDlg();
+    };
+  }, 1200);
 }
 var PUSH_WHAT_EMP = 'Du bekommst eine Nachricht, wenn der Chef über deinen Nachtrag entschieden hat, und am Morgen eine Erinnerung, wenn für gestern noch etwas fehlt (bis 10 Uhr kannst du es selbst eintragen).';
 var PUSH_WHAT_CHEF = 'Du bekommst eine Nachricht bei jedem neuen Nachtrag und (als Superadmin) wenn ein neues Chef-Konto auf Freigabe wartet.';
@@ -808,15 +839,122 @@ function fillPushInfo(el) {
   }).catch(function () {});
 }
 
+/* ================================================================ App auf den Home-Bildschirm
+   Beim ersten Anmelden am Handy (im Browser, nicht schon als App geöffnet) kommt eine bebilderte Anleitung.
+   Erst wenn die App installiert ist oder die Anleitung weggeklickt wurde, folgt die Frage nach Benachrichtigungen. */
+var installEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', function () { installEvt = null; LS.set('installAsk', 'never'); });
+function isStandalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+function devKind() {
+  var ua = navigator.userAgent;
+  if (/iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(ua)) return 'android';
+  return 'desktop';
+}
+function welcome() {
+  if (!pushAllowed()) return;
+  var k = devKind(), until = LS.get('installAsk');
+  if (k !== 'desktop' && !isStandalone() && until !== 'never' && !(until && Date.now() < +until)) {
+    setTimeout(function () { if (!dlg.open && pushAllowed()) installGuide(true); }, 1200);
+    return;
+  }
+  pushNudge();
+}
+/* kleine Zeichnungen der Handy-Bildschirme; die Stelle zum Tippen ist grün umkreist */
+var G_HL = '#628854';
+function gSvg(inner, h) { return '<svg class="gimg" viewBox="0 0 260 ' + (h || 120) + '" role="img" aria-hidden="true">' + inner + '</svg>'; }
+function gTap(x, y, r) { return '<circle cx="' + x + '" cy="' + y + '" r="' + (r || 17) + '" fill="none" stroke="' + G_HL + '" stroke-width="3"><animate attributeName="r" values="' + (r || 17) + ';' + ((r || 17) + 5) + ';' + (r || 17) + '" dur="1.6s" repeatCount="indefinite"/></circle>'; }
+function gRow(y, icon, text, hl) {
+  return '<rect x="20" y="' + y + '" width="220" height="30" rx="8" fill="' + (hl ? '#e9f0e3' : '#f2f2ee') + '"' + (hl ? ' stroke="' + G_HL + '" stroke-width="2.5"' : '') + '/>' +
+    '<text x="34" y="' + (y + 20) + '" font-size="13" fill="#1c2620" font-weight="' + (hl ? 700 : 400) + '">' + text + '</text>' + icon(214, y + 15);
+}
+function gIcoPlus(x, y) { return '<rect x="' + (x - 8) + '" y="' + (y - 8) + '" width="16" height="16" rx="4" fill="none" stroke="#1c2620" stroke-width="1.6"/><path d="M' + x + ' ' + (y - 4) + 'v8M' + (x - 4) + ' ' + y + 'h8" stroke="#1c2620" stroke-width="1.6"/>'; }
+function gIcoCopy(x, y) { return '<rect x="' + (x - 6) + '" y="' + (y - 8) + '" width="12" height="14" rx="2" fill="none" stroke="#5f6b63" stroke-width="1.4"/>'; }
+function gIcoBook(x, y) { return '<path d="M' + (x - 8) + ' ' + (y - 6) + 'h16v12h-16z" fill="none" stroke="#5f6b63" stroke-width="1.4"/>'; }
+function gIcoPhone(x, y) { return '<rect x="' + (x - 5) + '" y="' + (y - 8) + '" width="10" height="16" rx="2" fill="none" stroke="#1c2620" stroke-width="1.6"/>'; }
+function gShare(x, y, c) { c = c || '#2f6fdb'; return '<path d="M' + (x - 7) + ' ' + (y - 2) + 'v10h14v-10" fill="none" stroke="' + c + '" stroke-width="1.8"/><path d="M' + x + ' ' + (y + 3) + 'v-14M' + (x - 4) + ' ' + (y - 7) + 'l4-4 4 4" fill="none" stroke="' + c + '" stroke-width="1.8"/>'; }
+function gHome() {
+  var h = '<rect x="0" y="0" width="260" height="132" rx="14" fill="#cfe0ea"/>', cols = ['#f0a35e', '#6bb0e6', '#8ccf7e', '#e57b7b', '#b39ddb', '#f3d36b', '#7fc7c0'];
+  for (var i = 0; i < 8; i++) {
+    var x = 22 + (i % 4) * 58, y = 12 + Math.floor(i / 4) * 54;
+    if (i === 5) h += '<image href="icons/icon-192.png" x="' + x + '" y="' + y + '" width="40" height="40"/><text x="' + (x + 20) + '" y="' + (y + 52) + '" font-size="9" text-anchor="middle" fill="#1c2620" font-weight="700">Stundenliste</text>' + gTapBox(x - 10, y - 6, 60, 66);
+    else h += '<rect x="' + x + '" y="' + y + '" width="40" height="40" rx="10" fill="' + cols[i % cols.length] + '" opacity=".75"/>';
+  }
+  return gSvg(h, 132);
+}
+function gTapBox(x, y, w, h) { return '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="' + Math.min(h / 2, 14) + '" fill="none" stroke="' + G_HL + '" stroke-width="3"><animate attributeName="stroke-opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></rect>'; }
+function gStep(n, text, img) { return '<li class="gstep"><span class="gnum">' + n + '</span><div><p>' + text + '</p>' + (img || '') + '</div></li>'; }
+function guideIos() {
+  var bar = '<rect x="0" y="0" width="260" height="120" rx="14" fill="#f2f2ee"/><text x="130" y="42" font-size="12" text-anchor="middle" fill="#5f6b63">Stundenliste in Safari</text>' +
+    '<rect x="0" y="70" width="260" height="50" rx="0" fill="#ffffff"/><rect x="12" y="78" width="236" height="30" rx="15" fill="#ececea"/>' +
+    '<text x="108" y="98" font-size="11" text-anchor="middle" fill="#1c2620">ninostursa.github.io</text>' +
+    '<text x="28" y="98" font-size="14" fill="#2f6fdb">‹</text>' + gShare(196, 92) + gTap(196, 92) +
+    '<text x="228" y="97" font-size="14" fill="#2f6fdb" text-anchor="middle">···</text>';
+  var sheet = '<rect x="0" y="0" width="260" height="128" rx="14" fill="#ffffff" stroke="#dcdfd6"/>' +
+    gRow(8, gIcoCopy, 'Kopieren') + gRow(46, gIcoPlus, 'Zum Home-Bildschirm', true) + gRow(84, gIcoBook, 'Zur Leseliste hinzufügen');
+  var add = '<rect x="0" y="0" width="260" height="110" rx="14" fill="#ffffff" stroke="#dcdfd6"/>' +
+    '<text x="16" y="28" font-size="12" fill="#2f6fdb">Abbrechen</text>' +
+    '<text x="240" y="28" font-size="12" fill="#2f6fdb" text-anchor="end" font-weight="700">Hinzufügen</text>' + gTapBox(164, 10, 86, 26) +
+    '<image href="icons/icon-192.png" x="16" y="48" width="44" height="44"/><rect x="72" y="56" width="170" height="28" rx="6" fill="#f2f2ee"/><text x="80" y="75" font-size="13" fill="#1c2620">Stundenliste</text>';
+  return '<ol class="guide">' +
+    gStep(1, 'Diese Seite in <b>Safari</b> öffnen und unten auf <b>Teilen</b> tippen (Viereck mit Pfeil nach oben). Bei neuem iOS zuerst auf <b>···</b> tippen, dann auf <b>Teilen</b>.', gSvg(bar)) +
+    gStep(2, 'Etwas nach unten wischen und <b>„Zum Home-Bildschirm“</b> antippen.', gSvg(sheet, 128)) +
+    gStep(3, 'Oben rechts auf <b>„Hinzufügen“</b> tippen. Gibt es den Schalter „Als Web-App öffnen“, eingeschaltet lassen.', gSvg(add, 110)) +
+    gStep(4, 'Ab jetzt die Stundenliste immer über das neue <b>Symbol am Home-Bildschirm</b> öffnen. Dort einmal anmelden, dann gehen auch Benachrichtigungen.', gHome()) +
+    '</ol>';
+}
+function guideAndroid() {
+  var bar = '<rect x="0" y="0" width="260" height="120" rx="14" fill="#f2f2ee"/><rect x="0" y="0" width="260" height="46" rx="0" fill="#ffffff"/>' +
+    '<rect x="12" y="9" width="200" height="28" rx="14" fill="#ececea"/><text x="112" y="28" font-size="11" text-anchor="middle" fill="#1c2620">ninostursa.github.io</text>' +
+    '<circle cx="238" cy="16" r="2.2" fill="#1c2620"/><circle cx="238" cy="23" r="2.2" fill="#1c2620"/><circle cx="238" cy="30" r="2.2" fill="#1c2620"/>' + gTap(238, 23) +
+    '<text x="130" y="88" font-size="12" text-anchor="middle" fill="#5f6b63">Stundenliste in Chrome</text>';
+  var menu = '<rect x="0" y="0" width="260" height="128" rx="14" fill="#ffffff" stroke="#dcdfd6"/>' +
+    gRow(8, gIcoBook, 'Lesezeichen') + gRow(46, gIcoPhone, 'Zum Startbildschirm hinzuf.', true) + gRow(84, gIcoCopy, 'Teilen …');
+  var ok = '<rect x="0" y="0" width="260" height="110" rx="14" fill="#ffffff" stroke="#dcdfd6"/><text x="20" y="30" font-size="13" fill="#1c2620" font-weight="700">App installieren?</text>' +
+    '<image href="icons/icon-192.png" x="20" y="42" width="32" height="32"/><text x="62" y="63" font-size="12" fill="#1c2620">Stundenliste</text>' +
+    '<text x="150" y="96" font-size="12" fill="#5f6b63" text-anchor="middle">Abbrechen</text><text x="216" y="96" font-size="12" fill="#2f6fdb" text-anchor="middle" font-weight="700">Installieren</text>' + gTapBox(176, 78, 80, 26);
+  return '<ol class="guide">' +
+    gStep(1, 'In <b>Chrome</b> oben rechts auf die <b>drei Punkte ⋮</b> tippen.', gSvg(bar)) +
+    gStep(2, '<b>„Zum Startbildschirm hinzufügen“</b> oder <b>„App installieren“</b> antippen.', gSvg(menu, 128)) +
+    gStep(3, 'Mit <b>„Installieren“</b> bzw. <b>„Hinzufügen“</b> bestätigen.', gSvg(ok, 110)) +
+    gStep(4, 'Ab jetzt die Stundenliste immer über das neue <b>Symbol</b> öffnen.', gHome()) +
+    '</ol>';
+}
+function installGuide(auto) {
+  var k = devKind(), done = isStandalone();
+  var body = done ? '<p><span class="chip ok">Erledigt</span> Die Stundenliste ist auf diesem Gerät schon als App geöffnet.</p>'
+    : k === 'ios' ? guideIos()
+    : k === 'android' ? (installEvt ? '<p>Mit einem Tipp als App installieren, dann liegt die Stundenliste wie jede andere App am Handy:</p><button type="button" class="btn primary" data-g="install">App installieren</button><p class="small muted">Klappt es nicht, so geht es von Hand:</p>' : '') + guideAndroid()
+    : '<p>Am Computer reicht ein Lesezeichen. Am Handy die Stundenliste öffnen, dann erscheint hier die passende Anleitung (iPhone oder Android).</p>';
+  openDlg('<div class="stack"><h2>Stundenliste aufs Handy</h2>' + (done ? '' : '<p class="small muted">Einmal einrichten, dann ist die Stundenliste mit einem Tipp offen, ohne Browser und Adresse. Am iPhone gehen Benachrichtigungen nur so.</p>') + body +
+    (auto ? '<div class="row"><button class="btn primary grow" data-g="later">Später</button><button class="btn quiet grow" data-g="never">Schon erledigt</button></div><p class="small muted center">Die Anleitung gibt es jederzeit wieder ' + (st.chef ? 'unter Einstellungen' : 'oben rechts unter Menü') + '.</p>'
+          : '<button class="btn" data-g="close">Schließen</button>') + '</div>');
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('[data-g]'); if (!b) return; var g = b.getAttribute('data-g');
+    if (g === 'install' && installEvt) {
+      var e = installEvt; installEvt = null; e.prompt();
+      e.userChoice.then(function (c) { if (c && c.outcome === 'accepted') { LS.set('installAsk', 'never'); closeDlg(); toast('Die Stundenliste ist jetzt am Startbildschirm.'); } else installGuide(auto); });
+      return;
+    }
+    if (g === 'later') LS.set('installAsk', String(Date.now() + 3 * 864e5));
+    if (g === 'never') LS.set('installAsk', 'never');
+    closeDlg();
+    if (auto && g === 'never') pushNudge();
+  };
+}
+
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
     '<div class="pushsec"><p class="lbl">Benachrichtigungen' + infoI('push') + '</p><div id="pushbox"></div></div>' +
+    (devKind() !== 'desktop' && !isStandalone() ? '<button class="btn" data-d="install">App aufs Handy legen</button>' : '') +
     '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div>');
   fillPushBox(document.getElementById('pushbox'));
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
     if (d === 'no') closeDlg();
     else if (d === 'out') empSignedOut('Abgemeldet');
+    else if (d === 'install') installGuide(false);
     else if (d === 'help') { openDlg('<div class="stack helpdlg"><h2>Hilfe</h2>' + helpHtml(false) + '<button class="btn" data-d="no">Schließen</button></div>'); }
   };
 }
@@ -1189,7 +1327,8 @@ function chefPeople(d) {
 
 function chefSettings(d) {
   var dev = LS.get('device');
-  return '<section class="panel"><h2>Benachrichtigungen' + infoI('push') + '</h2><div id="pushbox"></div><div id="pushinfo" class="stack"></div></section>' +
+  return '<section class="panel"><h2>Benachrichtigungen' + infoI('push') + '</h2><div id="pushbox"></div><div id="pushinfo" class="stack"></div>' +
+    '<div class="row"><button class="btn sm" data-act="install-guide">Anleitung: App aufs Handy legen</button></div></section>' +
     '<section class="panel"><h2>Sicherung' + infoI('sicherung') + '</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
     '<p class="small">Letzte Sicherung: <b>' + (d.last_backup ? esc(stamp(d.last_backup.at)) + ' · ' + esc(d.last_backup.by) : 'noch keine') + '</b></p>' +
     '<div class="row"><button class="btn primary" data-act="backup">Sicherung herunterladen</button></div></section>' +
@@ -1276,6 +1415,7 @@ app.addEventListener('click', function (ev) {
   if (a) {
     if (a === 'prev') shiftMonth(-1);
     else if (a === 'next') shiftMonth(1);
+    else if (a === 'install-guide') installGuide(false);
     else if (a === 'chef-login') { st.chefMode = 'in'; sb.auth.getSession().then(function (r) { if (r.data.session) chefEnter(); else go('chef-login'); }); }
     else if (a === 'to-login') go(LS.get('device') ? 'tablet' : 'login');
     else if (a.indexOf('chefmode-') === 0) { st.chefMode = a.slice(9); render(); }

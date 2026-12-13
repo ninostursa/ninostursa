@@ -292,3 +292,10 @@ input[type=time]::-webkit-date-and-time-value { text-align: left; }
 .tsel b { font-size: 1.2rem; color: var(--ink); }
 .pushsec { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; }
 #pushinfo:empty { display: none; }
+
+/* Anleitung: App auf den Home-Bildschirm */
+.guide { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+.gstep { display: grid; grid-template-columns: 28px 1fr; gap: 10px; align-items: start; }
+.gstep p { margin: 2px 0 8px; }
+.gnum { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.gimg { display: block; width: 100%; max-width: 300px; height: auto; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }

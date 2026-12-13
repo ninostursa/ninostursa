@@ -57,7 +57,7 @@ Am besten gibt es mindestens zwei Superadmins, damit bei Urlaub oder Krankheit j
 
 ## 7. Handy und Tablet
 
-- **Handy der Mitarbeiter**: Adresse öffnen, mit Benutzername und PIN (= Sozialversicherungsnummer) anmelden. Über „Zum Home-Bildschirm“ (iPhone: Teilen-Symbol, Android: Menü ⋮) wird daraus ein App-Symbol. Die Anmeldung bleibt gespeichert.
+- **Handy der Mitarbeiter**: Adresse öffnen, mit Benutzername und PIN (= Sozialversicherungsnummer) anmelden. Über „Zum Home-Bildschirm“ (iPhone: Teilen-Symbol, Android: Menü ⋮) wird daraus ein App-Symbol. Die Anmeldung bleibt gespeichert. Beim ersten Anmelden im Browser zeigt die App selbst eine bebilderte Anleitung dafür (passend für iPhone oder Android, bei Android auch mit „App installieren“-Knopf). Danach fragt sie, ob Benachrichtigungen eingeschaltet werden sollen. Beides lässt sich mit „Später“ (fragt nach 3 Tagen wieder) oder „Schon erledigt“/„Nicht mehr fragen“ wegklicken. Die Anleitung gibt es jederzeit wieder: auf der Anmeldeseite, im Mitarbeiter-Menü und bei Chefs unter Einstellungen.
 - **Betriebs-Tablet**: Adresse öffnen → als Chef anmelden → **Einstellungen → Dieses Gerät als Betriebs-Tablet einrichten** → abmelden. Danach zeigt das Tablet alle Namen als Kacheln. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe automatisch abgemeldet, ein Chef nach 5 Minuten.
 
 ## Hilfe in der App
