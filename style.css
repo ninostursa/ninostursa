@@ -109,7 +109,12 @@ tbody tr:last-child td { border-bottom: 0; }
 .sheet tr.hol td.day { background: var(--holiday); color: var(--holiday-ink); }
 .sheet tr.hol td.day .wd { color: inherit; }
 .sheet .holname { display: block; font-size: .7rem; font-weight: 600; line-height: 1.1; white-space: normal; }
-.sheet tr.today td.day { box-shadow: inset 4px 0 0 var(--brand-yellow); font-weight: 700; }
+.sheet tr.today td { box-shadow: inset 0 3px 0 var(--brand-yellow), inset 0 -3px 0 var(--brand-yellow); }
+.sheet tr.today td:last-child { box-shadow: inset 0 3px 0 var(--brand-yellow), inset 0 -3px 0 var(--brand-yellow), inset -3px 0 0 var(--brand-yellow); }
+.sheet tr.today td.day, .sheet tr.today.sun td.day, .sheet tr.today.hol td.day { background: var(--brand-yellow); color: #1c2620; font-weight: 700; box-shadow: none; }
+.sheet tr.today td.day .wd { color: inherit; }
+.sheet .todaytag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #1c2620; color: #fff; font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
+@media print { .sheet tr.today td, .sheet tr.today td:last-child { box-shadow: none; } .sheet tr.today td.day { background: none; } .sheet .todaytag { display: none; } }
 .sheet td.sum { font-weight: 600; }
 .sheet td.st { width: 1%; white-space: nowrap; padding-left: 4px; }
 .lock { display: inline-block; width: 14px; height: 14px; vertical-align: -2px; opacity: .65; }

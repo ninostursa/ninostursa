@@ -681,7 +681,7 @@ function sheetTable(entries, requests, mode, today, editable, c, extra) {
     if (mode === 'emp') { if (future) cls.push('future'); else if (!isEd) cls.push('locked'); }
     var tap = mode === 'chef' || !future;
     h += '<tr class="' + cls.join(' ') + '"' + (tap ? ' data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. öffnen"' : '') + '>' +
-      '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
+      '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (k === today ? '<span class="todaytag">Heute</span>' : '') + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
     if (!x && c.autoFree[k]) h += '<td class="f" colspan="3"><span class="chip f auto" title="Woche laut Arbeitszyklus voll, darum automatisch frei">Frei</span></td><td class="num sum"></td>';
     else if (!x && PL[k]) h += '<td class="f" colspan="3"><span class="chip plan' + (PL[k].code === 'w' && k < today ? ' miss' : '') + '" title="Dienstplan">Plan: ' + esc(planText(PL[k], true)) + '</span></td><td class="num sum"></td>';
     else if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
