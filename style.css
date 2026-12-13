@@ -315,6 +315,25 @@ input[type=time]::-webkit-date-and-time-value { text-align: left; }
 .pday.p-u { background: var(--urlaub); border-left-color: var(--urlaub-ink); }
 .pday.p-za { background: var(--za); border-left-color: var(--za-ink); }
 .pday.p-ks { background: var(--ks); border-left-color: var(--ks-ink); }
+/* Dienstplan der Kollegen */
+.tstrip { padding: 2px 2px 6px; }
+.tday { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 74px; padding: 7px 10px; border-radius: 10px; border: 2px solid transparent; background: var(--sunday); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.tday small { font-size: .7rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.tday b { font-family: var(--display); font-size: .98rem; white-space: nowrap; }
+.tday.p-w { background: var(--field); box-shadow: inset 4px 0 0 var(--accent-2); }
+.tday.p-u { background: var(--urlaub); } .tday.p-za { background: var(--za); } .tday.p-ks { background: var(--ks); }
+.tday.hol small { color: var(--holiday-ink); }
+.tday.on { border-color: var(--ink); }
+.tday:focus-visible { outline: 3px solid var(--accent-2); outline-offset: 1px; }
+.teamplan h3 { font-size: .95rem; margin: 12px 0 6px; }
+.teamplan h3.tdl { font-size: 1.05rem; margin-top: 10px; }
+.tlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.tlist li { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 7px 10px; border-radius: 8px; background: var(--field); border-left: 6px solid var(--pc); }
+.tlist li.me { font-weight: 700; }
+.tlist .tt { font-family: var(--display); font-variant-numeric: tabular-nums; min-width: 3.2em; }
+.tlist .tn { flex: 1 1 auto; }
+.tlist .tw { color: var(--muted); }
+.toff { margin: 6px 0 0; }
 .empacts .btn { flex: 1 1 200px; }
 .lreq .chip { flex: none; }
 .leavemini { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

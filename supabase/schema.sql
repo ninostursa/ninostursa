@@ -1554,6 +1554,39 @@ begin
   return jsonb_build_object('ok', true, 'employees', n, 'messages', m);
 end $$;
 
+-- Dienstplan der Kollegen für Mitarbeiter: wer an welchem Tag im Dienst ist (gestern bis drei Wochen voraus).
+-- Gruppen = Abteilungen der Person, sonst alle im Dienstplan. Krankenstand wird anderen nicht angezeigt.
+create or replace function emp_team_plan(p_token text) returns jsonb
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); td date := vienna_today(); grp jsonb; ids uuid[];
+begin
+  select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name,
+           'members', (select coalesce(jsonb_agg(m.employee_id order by m.pos, e.name), '[]'::jsonb)
+                         from plan_dept_members m join employees e on e.id = m.employee_id where m.dept_id = d.id and e.active))
+           order by d.pos, d.name), '[]'::jsonb) into grp
+    from plan_depts d where exists (select 1 from plan_dept_members m where m.dept_id = d.id and m.employee_id = me);
+  if jsonb_array_length(grp) = 0 then
+    select jsonb_build_array(jsonb_build_object('id', null, 'name', 'Alle',
+             'members', coalesce(jsonb_agg(e.id order by e.plan_pos nulls last, e.name), '[]'::jsonb))) into grp
+      from employees e where e.active and (e.in_plan or e.id = me);
+  end if;
+  select array_agg(distinct (x #>> '{}')::uuid) into ids from jsonb_array_elements(grp) g, jsonb_array_elements(g->'members') x;
+  ids := coalesce(ids, '{}') || me;
+  return jsonb_build_object('today', vienna_today(), 'me', me, 'groups', grp,
+    'people', (select coalesce(jsonb_object_agg(e.id, jsonb_build_object('name', e.name, 'color', e.plan_color, 'ci', e.ci)), '{}'::jsonb)
+                 from (select x.id, x.name, x.plan_color, row_number() over (order by x.plan_pos nulls last, x.name) - 1 as ci
+                         from employees x where x.active) e where e.id = any(ids)),
+    'plan', (select coalesce(jsonb_agg(jsonb_build_object('e', p.employee_id, 'day', p.day, 'code', p.code,
+                 'von', to_char(p.von, 'HH24:MI'), 'note', p.note) order by p.day), '[]'::jsonb)
+               from plan p where p.employee_id = any(ids) and p.day between td - 1 and td + 20
+                 and (p.code <> 'ks' or p.employee_id = me)),
+    -- tatsächliche Einträge von gestern und heute (gehen vor dem Plan; Krankenstand nur als „nicht da“)
+    'worked', (select coalesce(jsonb_agg(jsonb_build_object('e', x.employee_id, 'day', x.work_date,
+                 'kind', case when x.kind = 'ks' and x.employee_id <> me then 'x' else x.kind end,
+                 'von', to_char(x.von, 'HH24:MI'), 'bis', to_char(x.bis, 'HH24:MI'))), '[]'::jsonb)
+               from entries x where x.employee_id = any(ids) and x.work_date between td - 1 and td));
+end $$;
+
 -- ---------------------------------------------------------------- Urlaubsanträge
 create or replace function leave_request_json(r leave_requests) returns jsonb language sql stable as $$
   select jsonb_build_object('id', r.id, 'employee_id', r.employee_id, 'kind', r.kind, 'from', r.from_date, 'to', r.to_date,
@@ -1795,7 +1828,8 @@ grant execute on function
   emp_cancel_request(text, uuid),
   push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text),
   emp_leave_preview(text, text, date, date), emp_leave_request(text, text, date, date, text), emp_leave_cancel(text, uuid),
-  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text), emp_sick_note_delete(text, uuid)
+  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text), emp_sick_note_delete(text, uuid),
+  emp_team_plan(text)
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),

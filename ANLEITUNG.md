@@ -157,7 +157,7 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 - **Mitarbeiter & Farben**: wer im Plan steht, Reihenfolge und Farbe.
 - **Abteilungen** (z. B. Küche, Service): über dem Plan **+ Abteilungen anlegen**, dann die Abteilung antippen und bei **Mitarbeiter & Farben** anhaken, wer dazugehört. Jede Abteilung hat ihre eigene Reihenfolge. Eine Person kann in mehreren Abteilungen sein, hat aber pro Tag nur einen Eintrag, deshalb sieht man in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“, „Mitarbeiter benachrichtigen“, Drucken und der Urlaubskalender beziehen sich auf die gewählte Abteilung. **Alle** zeigt alle angehakten Personen wie bisher.
 - **Drucken** druckt den Plan im Querformat. **Als Bild teilen** macht ein Bild vom Plan, z. B. für WhatsApp. Am iPhone geht Drucken in der App vom Home-Bildschirm nicht (Einschränkung von Apple): Dort öffnet „Drucken“ das Teilen-Menü, darin „Drucken“ wählen.
-- Mitarbeiter sehen oben unter **Meine nächsten Dienste** die nächsten zwei Wochen.
+- Mitarbeiter sehen oben unter **Dienstplan** ihre Tage der nächsten drei Wochen. Tippen sie einen Tag an, steht darunter, wer an dem Tag mit ihnen im Dienst ist und ab wann (bei mehreren Abteilungen getrennt), dazu wer frei oder auf Urlaub ist. Gezeigt werden die Kollegen aus den eigenen Abteilungen, ohne Abteilung alle im Dienstplan. Krankenstand anderer wird nicht angezeigt.
 
 ## Urlaubsanträge und Urlaubskalender
 

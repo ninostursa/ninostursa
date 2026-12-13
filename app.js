@@ -452,7 +452,9 @@ function render() {
   else if (v === 'chef-wait') h = viewChefWait();
   else if (v === 'chef') h = viewChef();
   var hadSearch = document.activeElement && document.activeElement.id === 'search';
+  var ts = app.querySelector('.tstrip'), tsx = ts ? ts.scrollLeft : 0;
   app.innerHTML = h;
+  if (tsx && (ts = app.querySelector('.tstrip'))) ts.scrollLeft = tsx;
   app.classList.toggle('wide', v === 'chef' && !st.sheetEmp && (st.tab === 'plan' || st.tab === 'month'));
   restoreDrafts();
   if (v === 'chef' && st.tab === 'settings') { fillPushBox(document.getElementById('pushbox')); fillPushInfo(document.getElementById('pushinfo')); }
@@ -485,7 +487,7 @@ function viewLogin() {
 function empLogin(username, pin, device) {
   return rpc('emp_login', { p_username: username, p_pin: pin, p_device: device || null }).then(function (r) {
     if (!r.ok) return r.error;
-    st.emp = { token: r.token, name: r.name, username: r.username, tablet: !!device };
+    st.emp = { token: r.token, name: r.name, username: r.username, tablet: !!device }; st.team = null;
     if (!device) { LS.set('empToken', r.token); LS.set('empName', r.name); LS.set('lastUser', r.username); }
     closeDlg(); thisMonth(); go('emp'); loadEmpMonth(); armIdle(); pushResync();
     return true;
@@ -496,7 +498,7 @@ function empSignedOut(msg) {
   if (st.emp && !st.emp.tablet) pushDetach();
   if (st.emp && st.emp.token) rpc('emp_logout', { p_token: st.emp.token }).catch(function () {});
   var wasTablet = st.emp && st.emp.tablet;
-  st.emp = null; st.month = null;
+  st.emp = null; st.month = null; st.team = null;
   if (!wasTablet) { LS.set('empToken', null); LS.set('empName', null); }
   closeDlg(); st.q = '';
   go(LS.get('device') ? 'tablet' : 'login');
@@ -522,9 +524,20 @@ function viewTablet() {
 /* ================================================================ Mitarbeiter: Monatsblatt */
 function loadEmpMonth() {
   st.month = null; render();
+  loadTeam();
   return rpc('emp_month', { p_token: st.emp.token, p_year: st.y, p_month: st.m }).then(function (d) {
     st.month = d; if (st.view === 'emp') render();
   }).catch(handleErr);
+}
+function loadTeam() {
+  var tok = st.emp && st.emp.token;
+  if (!tok) return;
+  rpc('emp_team_plan', { p_token: tok }).then(function (d) {
+    if (!st.emp || st.emp.token !== tok) return;
+    var old = st.team; st.team = d;
+    d.sel = old && old.sel && old.sel >= d.today ? old.sel : d.today;
+    if (st.view === 'emp') render();
+  }).catch(function () {});
 }
 function mapBy(list, key) { var o = {}; (list || []).forEach(function (x) { o[x[key || 'date']] = x; }); return o; }
 function reqByDate(list) {
@@ -556,7 +569,7 @@ var HELP = {
   tagessumme: ['tag', 'Stunden (Tagessumme)', 'Dienstzeit von „von“ bis „bis“ minus Pause. Bei Krankenstand, Urlaub und Zeitausgleich die gutgeschriebenen Stunden, „–“ wenn der Tag nicht zählt.'],
   sperre: ['tag', 'Sperre um 10 Uhr', 'Jeder Tag kann bis zum Folgetag 10:00 Uhr eingetragen und geändert werden. Danach ist er gesperrt. Dann tippst du ihn an und schickst einen Nachtrag an den Chef.'],
   nachtrag: ['tag', 'Nachtrag und Begründung', 'Für gesperrte Tage. Der Chef sieht deine Angaben und die Begründung und gibt sie frei oder lehnt ab. Erst nach der Freigabe zählt der Tag.'],
-  e_plan: ['url', 'Meine nächsten Dienste', 'Was der Chef für die nächsten zwei Wochen im Dienstplan eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
+  e_plan: ['url', 'Dienstplan', 'Oben deine Tage der nächsten drei Wochen laut Dienstplan. Einen Tag antippen: darunter steht, wer an dem Tag mit dir im Dienst ist und ab wann, bei mehreren Abteilungen getrennt. Heute und gestern auch, wer schon eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
   e_leave: ['url', 'Urlaub beantragen', 'Ersten und letzten Tag wählen. Die App zeigt, wie viele Tage zählen und was danach übrig bleibt. Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht. Der Chef bekommt den Antrag. Genehmigt er ihn, steht der Urlaub in deiner Liste. Offene Anträge kannst du zurückziehen.'],
   sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Am besten den ersten Krankenstandstag wählen. Den Krankenstand selbst trägst du wie gewohnt bei den Tagen ein. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen.'],
   confirm: ['url', 'Monat bestätigen', 'Wenn ein Monat vorbei ist, kontrollierst du deine Liste und bestätigst sie mit einem Tipp. Das ist deine Bestätigung der Arbeitszeitaufzeichnung. Ändert sich danach noch etwas, bittet dich die App, nochmal zu bestätigen. Am 2. und 6. des Monats kommt eine Erinnerung.'],
@@ -783,8 +796,49 @@ function leaveReqHtml(list, mine) {
       (mine && r.status === 'pending' ? '<button class="btn sm" data-lcancel="' + r.id + '">Zurückziehen</button>' : '') + '</div>';
   }).join('');
 }
+/* Dienstplan der Kollegen: Tage antippen, darunter wer an dem Tag im Dienst ist */
+function teamPlanHtml(d, t) {
+  var P = mapBy(d.plan || [], 'day'), TP = {}, W = {}, i, k;
+  (t.plan || []).forEach(function (p) { TP[p.e + '|' + p.day] = p; });
+  (t.worked || []).forEach(function (x) { W[x.e + '|' + x.day] = x; });
+  var any = false, chips = '';
+  for (i = 0; i < 21; i++) {
+    k = addDays(t.today, i);
+    var p = P[k], on = k === t.sel, hol = isHoliday(k), mw = W[t.me + '|' + k];
+    if (mw) p = { code: mw.kind, von: mw.von };
+    chips += '<button class="tday' + (on ? ' on' : '') + (p ? ' p-' + p.code : '') + (hol ? ' hol' : '') + '" data-tday="' + k + '" aria-pressed="' + on + '">' +
+      '<small>' + (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : WD[dateObj(k).getDay()] + ' ' + fmtDM(k)) + '</small>' +
+      '<b>' + (p ? esc(p.code === 'w' ? (p.von || 'Dienst') : PNAME[p.code]) : '–') + '</b></button>';
+  }
+  var day = t.sel, dl = day === t.today ? 'Heute' : day === addDays(t.today, 1) ? 'Morgen' : WDL[dateObj(day).getDay()] + ', ' + fmtDM(day);
+  var body = (t.groups || []).map(function (g) {
+    var on = [], off = { f: [], u: [], za: [] };
+    g.members.forEach(function (id) {
+      var pe = t.people[id]; if (!pe) return;
+      var p = TP[id + '|' + day], w = W[id + '|' + day];
+      if (w && w.kind !== 'w') { if (off[w.kind]) off[w.kind].push(pe.name); return; }
+      if ((p && p.code === 'w') || w) on.push({ id: id, pe: pe, von: (p && p.code === 'w' && p.von) || (w && w.von) || '', note: p && p.note, w: w });
+      else if (p && off[p.code]) off[p.code].push(pe.name);
+    });
+    if (on.length || off.f.length || off.u.length || off.za.length) any = true;
+    on.sort(function (a, b) { return (a.von || '99').localeCompare(b.von || '99') || a.pe.name.localeCompare(b.pe.name); });
+    var h = (t.groups.length > 1 ? '<h3>' + esc(g.name) + '</h3>' : '');
+    h += on.length ? '<ul class="tlist">' + on.map(function (x) {
+      var me = x.id === t.me, sub = x.w ? (x.w.bis ? 'war da ' + x.w.von + '–' + x.w.bis : 'da seit ' + x.w.von) : '';
+      return '<li' + (me ? ' class="me"' : '') + ' style="--pc:' + planColor({ color: x.pe.color }, x.pe.ci) + '"><span class="tt">' + esc(x.von || '–') + '</span>' +
+        '<span class="tn">' + esc(x.pe.name) + (me ? ' <small>(du)</small>' : '') + (x.note ? ' <small>· ' + esc(x.note) + '</small>' : '') + '</span>' +
+        (sub ? '<small class="tw">' + esc(sub) + '</small>' : '') + '</li>';
+    }).join('') + '</ul>' : '<p class="small muted">Niemand eingeteilt.</p>';
+    var offt = [['f', 'Frei'], ['u', 'Urlaub'], ['za', 'Guttag']].filter(function (o) { return off[o[0]].length; })
+      .map(function (o) { return '<b>' + o[1] + ':</b> ' + esc(off[o[0]].join(', ')); }).join(' · ');
+    return h + (offt ? '<p class="small muted toff">' + offt + '</p>' : '');
+  }).join('');
+  if (!any) body = '<p class="small muted">Für diesen Tag ist noch nichts geplant.</p>';
+  return '<section class="panel teamplan noprint"><h2>Dienstplan' + infoI('e_plan') + '</h2><div class="pstrip tstrip">' + chips + '</div>' +
+    '<h3 class="tdl">' + esc(dl) + (isHoliday(day) ? ' · ' + esc(isHoliday(day)) : '') + '</h3>' + body + '</section>';
+}
 function empExtrasHtml(d) {
-  var h = nextPlanHtml(d);
+  var h = st.team ? teamPlanHtml(d, st.team) : nextPlanHtml(d);
   h += '<div class="row noprint empacts"><button class="btn" data-act="leave-req">Urlaub beantragen</button><button class="btn" data-act="sick-add">Krankmeldung schicken</button></div>';
   var lr = (d.leave_requests || []).filter(function (r) { return r.status === 'pending' || r.to >= d.today; });
   if (lr.length) h += '<section class="panel noprint"><h2>Meine Urlaubsanträge' + infoI('e_leave') + '</h2><div class="list">' + leaveReqHtml(lr, true) + '</div></section>';
@@ -2268,7 +2322,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -2301,6 +2355,7 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-sick'))) { sickView(v); return; }
   if ((v = t.getAttribute('data-pc'))) { planCellDlg(v); return; }
   if ((v = t.getAttribute('data-pvd')) != null) { setPlanDept(v); return; }
+  if ((v = t.getAttribute('data-tday'))) { if (st.team) { st.team.sel = v; render(); } return; }
   if ((v = t.getAttribute('data-lapprove'))) { decideLeave(v, true); return; }
   if ((v = t.getAttribute('data-lreject'))) { decideLeave(v, false); return; }
   if ((v = t.getAttribute('data-lcancel'))) {
