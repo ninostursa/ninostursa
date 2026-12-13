@@ -407,3 +407,10 @@ table.cal tfoot td, table.cal tfoot th { font-weight: 700; height: 30px; }
 @page { margin: 12mm; }
 @page plan { size: A4 landscape; }
 @media print { body.print-plan .planwrap, body.print-cal .planwrap { page: plan; } }
+
+/* Abteilungen im Dienstplan */
+.deptbar { flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; align-items: center; }
+.deptbar .btn.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.deptbar .btn small { opacity: .7; font-weight: 500; margin-left: 2px; }
+.deptbar .btn.ghost { background: transparent; border-style: dashed; }
+.pprow input[type=text] { flex: 1; min-width: 0; min-height: 40px; }

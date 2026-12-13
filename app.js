@@ -245,7 +245,7 @@ function handleErr(e) {
 
 /* ================================================================ Dialoge */
 function openDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
-function closeDlg() { if (dlg.open) dlg.close(); dlg.innerHTML = ''; dlg.onclick = null; dlg.onkeydown = null; }
+function closeDlg() { if (dlg.open) dlg.close(); dlg.innerHTML = ''; dlg.onclick = null; dlg.onkeydown = null; dlg.oninput = null; }
 dlg.addEventListener('cancel', function () { setTimeout(closeDlg, 0); });
 
 function confirmDlg(title, text, okLabel, cb, danger) {
@@ -575,6 +575,7 @@ var HELP = {
   t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
   t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
   t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer.'],
+  p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Oben die Abteilung antippen, dann bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
   p_default: ['plan', 'Standard-Beginn', 'Gilt für alle „X“ ohne eigene Uhrzeit. Leer lassen, wenn es keinen festen Beginn gibt, dann trägt die Person den Beginn selbst ein.'],
@@ -1596,6 +1597,28 @@ function loadPlan() {
   }).catch(function (e) { pv.loading = null; toast(e.message); });
 }
 function planStale() { if (st.pv) st.pv.key = ''; }
+/* Abteilung: '' = alle im Plan. Merkt sich das Gerät. */
+function pvDept(d) {
+  var pv = pvInit();
+  if (pv.dept == null) { try { pv.dept = localStorage.getItem('sl.planDept') || ''; } catch (e) { pv.dept = ''; } }
+  if (pv.dept && d && !(d.depts || []).some(function (x) { return x.id === pv.dept; })) pv.dept = '';
+  return d && pv.dept ? d.depts.filter(function (x) { return x.id === pv.dept; })[0] : null;
+}
+function planEmps(d) {
+  var dp = pvDept(d), M = {};
+  d.employees.forEach(function (e, i) { M[e.id] = e; e._ci = i; });
+  if (!dp) return d.employees.filter(function (e) { return e.in_plan; });
+  return dp.members.map(function (id) { return M[id]; }).filter(Boolean);
+}
+function deptBar(d) {
+  var dp = pvDept(d), L = d.depts || [];
+  var h = '<div class="row deptbar noprint" role="group" aria-label="Abteilung">';
+  if (L.length) h += '<button class="btn sm' + (dp ? '' : ' on') + '" data-pvd="" aria-pressed="' + !dp + '">Alle</button>' + L.map(function (x) {
+    var on = dp && dp.id === x.id;
+    return '<button class="btn sm' + (on ? ' on' : '') + '" data-pvd="' + x.id + '" aria-pressed="' + !!on + '">' + esc(x.name) + ' <small>' + x.members.length + '</small></button>';
+  }).join('');
+  return h + '<button class="btn sm ghost" data-act="pv-depts">' + (L.length ? 'Abteilungen bearbeiten' : '+ Abteilungen anlegen') + '</button>' + infoI('p_dept') + '</div>';
+}
 function chefPlan() {
   var pv = pvInit(), r = pvRange(pv), key = pv.mode + r[0];
   var nav = pv.mode === 'week'
@@ -1603,9 +1626,10 @@ function chefPlan() {
     : '<div class="month"><button class="btn" data-act="pv-prev" aria-label="Voriger Monat">‹</button><b>' + MON[pv.cm - 1] + ' ' + pv.cy + '</b><button class="btn" data-act="pv-next" aria-label="Nächster Monat">›</button></div>';
   var h = '<div class="row between planbar noprint"><nav class="tabs sub" role="tablist"><button class="tab" role="tab" data-act="pv-week" aria-selected="' + (pv.mode === 'week') + '">Wochenplan</button>' +
     '<button class="tab" role="tab" data-act="pv-cal" aria-selected="' + (pv.mode === 'cal') + '">Urlaubskalender</button></nav><div class="row">' + nav + '<button class="btn sm" data-act="pv-today">Heute</button></div></div>';
-  h += '<p class="printonly"><b>Dienstplan ' + (pv.mode === 'week' ? 'KW ' + isoWeek(pv.week) + ' · ' + fmtDM(r[0]) + '–' + fmtDM(r[1]) + r[1].slice(0, 4) : 'Abwesenheiten ' + MON[pv.cm - 1] + ' ' + pv.cy) + '</b></p>';
+  var dpn = pv.data && pv.key === key ? pvDept(pv.data) : null;
+  h += '<p class="printonly"><b>Dienstplan ' + (dpn ? dpn.name + ' · ' : '') + (pv.mode === 'week' ? 'KW ' + isoWeek(pv.week) + ' · ' + fmtDM(r[0]) + '–' + fmtDM(r[1]) + r[1].slice(0, 4) : 'Abwesenheiten ' + MON[pv.cm - 1] + ' ' + pv.cy) + '</b></p>';
   if (pv.key !== key || !pv.data) { if (pv.loading !== key) loadPlan(); return h + spinner(); }
-  return h + (pv.mode === 'week' ? planWeek(pv.data, pv) : planCal(pv.data, pv));
+  return h + deptBar(pv.data) + (pv.mode === 'week' ? planWeek(pv.data, pv) : planCal(pv.data, pv));
 }
 function pendingLeaveMap(list) {
   var o = {};
@@ -1618,14 +1642,14 @@ function planWeek(d, pv) {
   var P = {}, E = {}, LR = pendingLeaveMap(d.leave_requests);
   d.plan.forEach(function (p) { P[p.employee_id + '|' + p.day] = p; });
   d.entries.forEach(function (x) { E[x.employee_id + '|' + x.date] = x; });
-  var emps = d.employees.filter(function (e) { return e.in_plan; }), hidden = d.employees.length - emps.length;
-  var changed = d.employees.filter(function (e) { return e.changed; }).length, cnt = [0, 0, 0, 0, 0, 0, 0];
+  var dp = pvDept(d), emps = planEmps(d), hidden = dp ? 0 : d.employees.length - emps.length;
+  var changed = emps.filter(function (e) { return e.changed; }).length, cnt = [0, 0, 0, 0, 0, 0, 0];
   var h = '<div class="tablewrap planwrap"><table class="plan"><thead><tr><th class="pn"></th>' + days.map(function (k) {
     var hn = isHoliday(k);
     return '<th class="' + (hn ? 'hol' : '') + (k === td ? ' today' : '') + '">' + WDL[dateObj(k).getDay()] + '<small>' + fmtDM(k) + (hn ? ' ' + esc(hn) : '') + '</small></th>';
   }).join('') + '<th class="pg">GT' + infoI('p_gt') + '</th></tr></thead><tbody>';
   emps.forEach(function (e, n) {
-    h += '<tr style="--pc:' + planColor(e, n) + '"><th class="pn">' + esc(e.name) + '</th>';
+    h += '<tr style="--pc:' + planColor(e, e._ci) + '"><th class="pn">' + esc(e.name) + '</th>';
     days.forEach(function (k, j) {
       var key = e.id + '|' + k, p = P[key], x = E[key], lr = LR[key], cls = ['pc'], txt = '', sub = '';
       if (p) { txt = planText(p); cls.push('p-' + p.code); if (p.code === 'w') cnt[j]++; }
@@ -1638,7 +1662,7 @@ function planWeek(d, pv) {
     });
     h += '<td class="pg">' + esc(fmtDays((e.leave || {}).za_left || 0)) + '</td></tr>';
   });
-  if (!emps.length) h += '<tr><td colspan="9" class="muted">Noch niemand im Dienstplan. Unten bei „Mitarbeiter &amp; Farben“ auswählen.</td></tr>';
+  if (!emps.length) h += '<tr><td colspan="9" class="muted">' + (dp ? 'Noch niemand in „' + esc(dp.name) + '“.' : 'Noch niemand im Dienstplan.') + ' Unten bei „Mitarbeiter &amp; Farben“ auswählen.</td></tr>';
   h += '</tbody><tfoot><tr><th class="pn">Im Dienst</th>' + cnt.map(function (c) { return '<td class="num">' + c + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>';
   h += '<div class="row noprint"><button class="btn" data-act="pv-copy">Vorwoche übernehmen</button>' +
     '<button class="btn' + (changed ? ' primary' : '') + '" data-act="pv-notify"' + (changed ? '' : ' disabled') + '>Mitarbeiter benachrichtigen' + (changed ? ' (' + changed + ')' : '') + '</button>' +
@@ -1654,8 +1678,8 @@ function planCal(d, pv) {
   var A = {}, LR = pendingLeaveMap(d.leave_requests), abs = ['u', 'za', 'ks'];
   d.plan.forEach(function (p) { if (abs.indexOf(p.code) >= 0) A[p.employee_id + '|' + p.day] = p.code; });
   d.entries.forEach(function (x) { var k = x.employee_id + '|' + x.date; if (abs.indexOf(x.kind) >= 0) A[k] = x.kind; else delete A[k]; });
-  var cnt = days.map(function () { return 0; });
-  var rows = d.employees.map(function (e) {
+  var cnt = days.map(function () { return 0; }), dp = pvDept(d);
+  var rows = (dp ? planEmps(d) : d.employees).map(function (e) {
     var any = false, cells = days.map(function (k, j) {
       var key = e.id + '|' + k, c = A[key], r = LR[key], hol = isHoliday(k), wd = dateObj(k).getDay(), cls = [];
       if (hol) cls.push('hol'); else if (wd === 0 || wd === 6) cls.push('we');
@@ -1671,7 +1695,7 @@ function planCal(d, pv) {
   }).join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="' + (n + 1) + '" class="muted">In diesem Monat ist niemand abwesend.</td></tr>') + '</tbody>' +
     '<tfoot><tr><th class="pn">Abwesend</th>' + cnt.map(function (c) { return '<td>' + (c || '') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
   h += '<div class="legend"><span><i class="c-u"></i>U Urlaub</span><span><i class="c-za"></i>GT Guttag/Zeitausgleich</span><span><i class="c-ks"></i>KS Krankenstand</span><span><i class="c-req"></i>? beantragt, noch nicht genehmigt</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
-  h += '<p class="muted small noprint">Es erscheinen nur Personen, die in diesem Monat abwesend sind. Urlaubsanträge genehmigst du im Reiter „Zu erledigen“.' + infoI('p_cal') + '</p>';
+  h += '<p class="muted small noprint">Es erscheinen nur Personen' + (dp ? ' aus „' + esc(dp.name) + '“' : '') + ', die in diesem Monat abwesend sind. Urlaubsanträge genehmigst du im Reiter „Zu erledigen“.' + infoI('p_cal') + '</p>';
   h += '<div class="row noprint"><button class="btn" data-act="pv-print">Drucken</button></div>';
   return h;
 }
@@ -1716,7 +1740,11 @@ function planCellDlg(key) {
 }
 function loadOverviewQuiet() { rpc('chef_overview', { p_year: st.y, p_month: st.m }).then(function (d) { st.ov = d; }).catch(function () {}); }
 function planPeopleDlg() {
-  var list = st.pv.data.employees.map(function (e, i) { return { id: e.id, name: e.name, in_plan: e.in_plan, color: planColor(e, i) }; });
+  var d = st.pv.data, dp = pvDept(d), list;
+  if (dp) {
+    var mem = planEmps(d), M = {}; mem.forEach(function (e) { M[e.id] = 1; });
+    list = mem.concat(d.employees.filter(function (e) { return !M[e.id]; })).map(function (e) { return { id: e.id, name: e.name, in_plan: !!M[e.id], color: planColor(e, d.employees.indexOf(e)) }; });
+  } else list = d.employees.map(function (e, i) { return { id: e.id, name: e.name, in_plan: e.in_plan, color: planColor(e, i) }; });
   function draw() {
     var box = document.getElementById('pp-list');
     box.innerHTML = list.map(function (e, i) {
@@ -1725,7 +1753,7 @@ function planPeopleDlg() {
         '<button type="button" class="btn sm" data-ppm="' + i + '|-1"' + (i ? '' : ' disabled') + ' aria-label="nach oben">↑</button><button type="button" class="btn sm" data-ppm="' + i + '|1"' + (i < list.length - 1 ? '' : ' disabled') + ' aria-label="nach unten">↓</button></span></div>';
     }).join('');
   }
-  openDlg('<div class="stack"><h2>Mitarbeiter &amp; Farben</h2><p class="small muted">Angehakt = erscheint im Wochenplan. Farbfeld antippen wechselt die Farbe, mit den Pfeilen die Reihenfolge ändern.</p>' +
+  openDlg('<div class="stack"><h2>' + (dp ? 'Mitarbeiter in „' + esc(dp.name) + '“' : 'Mitarbeiter &amp; Farben') + '</h2><p class="small muted">' + (dp ? 'Angehakt = gehört zu dieser Abteilung. Eine Person kann in mehreren Abteilungen sein.' : 'Angehakt = erscheint im Plan „Alle“.') + ' Farbfeld antippen wechselt die Farbe, mit den Pfeilen die Reihenfolge ändern.</p>' +
     '<div id="pp-list" class="pplist"></div><p class="err" id="pp-err"></p><div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" data-d="ok">Speichern</button></div></div>');
   draw();
   dlg.onclick = function (ev) {
@@ -1737,9 +1765,52 @@ function planPeopleDlg() {
     if (d2 === 'no') closeDlg();
     else if (d2 === 'ok') {
       b.disabled = true;
-      rpc('chef_plan_people', { p_items: { items: list.map(function (e, i) { return { id: e.id, in_plan: e.in_plan, color: e.color, pos: i + 1 }; }) } }).then(function () {
+      rpc('chef_plan_people', { p_items: { dept: dp ? dp.id : null, items: list.map(function (e, i) { return { id: e.id, in_plan: e.in_plan, color: e.color, pos: i + 1 }; }) } }).then(function () {
         closeDlg(); toast('Gespeichert'); planStale(); loadPlan();
       }).catch(function (x) { b.disabled = false; document.getElementById('pp-err').textContent = x.message; });
+    }
+  };
+}
+function setPlanDept(id) {
+  var pv = pvInit(); pv.dept = id || '';
+  try { localStorage.setItem('sl.planDept', pv.dept); } catch (e) { /* egal */ }
+  render();
+}
+function deptsDlg() {
+  var list = (st.pv.data.depts || []).map(function (x) { return { id: x.id, name: x.name, n: x.members.length }; });
+  if (!list.length) list.push({ id: null, name: '', n: 0 });
+  function draw() {
+    document.getElementById('dp-list').innerHTML = list.map(function (x, i) {
+      return '<div class="pprow"><input type="text" data-dpn="' + i + '" value="' + esc(x.name) + '" maxlength="40" placeholder="z. B. Küche" aria-label="Name der Abteilung" autocomplete="off">' +
+        '<span class="acts"><button type="button" class="btn sm" data-dpm="' + i + '|-1"' + (i ? '' : ' disabled') + ' aria-label="nach oben">↑</button><button type="button" class="btn sm" data-dpm="' + i + '|1"' + (i < list.length - 1 ? '' : ' disabled') + ' aria-label="nach unten">↓</button>' +
+        '<button type="button" class="btn sm" data-dpx="' + i + '" aria-label="Löschen">✕</button></span></div>';
+    }).join('');
+  }
+  openDlg('<div class="stack"><h2>Abteilungen</h2><p class="small muted">Zum Beispiel Küche, Service, Buffet. Danach im Dienstplan die Abteilung antippen und bei „Mitarbeiter &amp; Farben“ die Personen anhaken. Löschen entfernt nur die Abteilung, geplante Dienste bleiben.</p>' +
+    '<div id="dp-list" class="pplist"></div><button type="button" class="btn" data-dpa="1">+ Abteilung</button><p class="err" id="dp-err"></p>' +
+    '<div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" data-d="ok">Speichern</button></div></div>');
+  draw();
+  dlg.oninput = function (ev) { var v = ev.target.getAttribute('data-dpn'); if (v != null) list[+v].name = ev.target.value; };
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return; var v;
+    if (b.hasAttribute('data-dpa')) { list.push({ id: null, name: '', n: 0 }); draw(); var ins = dlg.querySelectorAll('[data-dpn]'); ins[ins.length - 1].focus(); return; }
+    if ((v = b.getAttribute('data-dpm')) != null) { var a = v.split('|'), i = +a[0], j = i + (+a[1]), t = list[i]; list[i] = list[j]; list[j] = t; draw(); return; }
+    if ((v = b.getAttribute('data-dpx')) != null) {
+      var x = list[+v];
+      if (x.n && !window.confirm('„' + x.name + '“ mit ' + plural(x.n, 'Person', 'Personen') + ' löschen? Die geplanten Dienste bleiben.')) return;
+      list.splice(+v, 1); draw(); return;
+    }
+    var d2 = b.getAttribute('data-d');
+    if (d2 === 'no') { dlg.oninput = null; closeDlg(); }
+    else if (d2 === 'ok') {
+      var names = {}, dup = null;
+      list.forEach(function (x) { var k = x.name.trim().toLowerCase(); if (k && names[k]) dup = x.name.trim(); names[k] = 1; });
+      if (dup) { document.getElementById('dp-err').textContent = '„' + dup + '“ steht doppelt in der Liste.'; return; }
+      b.disabled = true;
+      rpc('chef_plan_depts', { p_items: { items: list.map(function (x) { return { id: x.id, name: x.name.trim() }; }) } }).then(function (r) {
+        if (!r.ok) { b.disabled = false; document.getElementById('dp-err').textContent = r.error; return; }
+        dlg.oninput = null; closeDlg(); toast('Gespeichert'); planStale(); loadPlan();
+      }).catch(function (x) { b.disabled = false; document.getElementById('dp-err').textContent = x.message; });
     }
   };
 }
@@ -1755,14 +1826,14 @@ function planAction(a) {
   }
   if (a === 'pv-copy') {
     confirmDlg('Vorwoche übernehmen?', 'Dienste und freie Tage aus KW ' + isoWeek(addDays(pv.week, -7)) + ' werden in diese Woche kopiert, nur in leere Felder. Urlaub und Krankenstand werden nicht kopiert.', 'Übernehmen', function () {
-      rpc('chef_plan_copy', { p_week: pv.week }).then(function (r) { toast(r.count ? plural(r.count, 'Feld', 'Felder') + ' übernommen' : 'Nichts zu übernehmen'); planStale(); loadPlan(); loadOverviewQuiet(); }).catch(function (e) { toast(e.message); });
+      rpc('chef_plan_copy', { p_week: pv.week, p_dept: pv.dept || null }).then(function (r) { toast(r.count ? plural(r.count, 'Feld', 'Felder') + ' übernommen' : 'Nichts zu übernehmen'); planStale(); loadPlan(); loadOverviewQuiet(); }).catch(function (e) { toast(e.message); });
     });
     return;
   }
   if (a === 'pv-notify') {
-    var n = pv.data.employees.filter(function (e) { return e.changed; });
+    var n = planEmps(pv.data).filter(function (e) { return e.changed; });
     confirmDlg('Mitarbeiter benachrichtigen?', n.map(function (e) { return e.name; }).join(', ') + ' ' + (n.length === 1 ? 'bekommt' : 'bekommen') + ' eine Push-Nachricht mit den Diensten der nächsten zwei Wochen.', 'Senden', function () {
-      rpc('chef_plan_notify').then(function (r) {
+      rpc('chef_plan_notify', { p_dept: pv.dept || null }).then(function (r) {
         toast(r.messages ? 'Gesendet an ' + plural(r.employees, 'Person', 'Personen') : 'Erledigt. Keine der Personen hat Benachrichtigungen eingeschaltet.');
         planStale(); loadPlan();
       }).catch(function (e) { toast(e.message); });
@@ -1770,6 +1841,7 @@ function planAction(a) {
     return;
   }
   if (a === 'pv-people') { planPeopleDlg(); return; }
+  if (a === 'pv-depts') { deptsDlg(); return; }
   if (a === 'pv-print') {
     document.body.classList.add(pv.mode === 'week' ? 'print-plan' : 'print-cal');
     setTimeout(function () { window.print(); document.body.classList.remove('print-plan', 'print-cal'); }, 50);
@@ -2047,7 +2119,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -2079,6 +2151,7 @@ app.addEventListener('click', function (ev) {
   }
   if ((v = t.getAttribute('data-sick'))) { sickView(v); return; }
   if ((v = t.getAttribute('data-pc'))) { planCellDlg(v); return; }
+  if ((v = t.getAttribute('data-pvd')) != null) { setPlanDept(v); return; }
   if ((v = t.getAttribute('data-lapprove'))) { decideLeave(v, true); return; }
   if ((v = t.getAttribute('data-lreject'))) { decideLeave(v, false); return; }
   if ((v = t.getAttribute('data-lcancel'))) {

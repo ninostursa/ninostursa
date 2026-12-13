@@ -154,6 +154,7 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 - **Vorwoche übernehmen** kopiert X und FREI der Vorwoche in leere Zellen.
 - **Mitarbeiter benachrichtigen** schickt allen, deren Plan sich geändert hat, eine Push-Nachricht mit ihren nächsten Diensten.
 - **Mitarbeiter & Farben**: wer im Plan steht, Reihenfolge und Farbe.
+- **Abteilungen** (z. B. Küche, Service): über dem Plan **+ Abteilungen anlegen**, dann die Abteilung antippen und bei **Mitarbeiter & Farben** anhaken, wer dazugehört. Jede Abteilung hat ihre eigene Reihenfolge. Eine Person kann in mehreren Abteilungen sein, hat aber pro Tag nur einen Eintrag, deshalb sieht man in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“, „Mitarbeiter benachrichtigen“, Drucken und der Urlaubskalender beziehen sich auf die gewählte Abteilung. **Alle** zeigt alle angehakten Personen wie bisher.
 - **Drucken** druckt den Plan im Querformat.
 - Mitarbeiter sehen oben unter **Meine nächsten Dienste** die nächsten zwei Wochen.
 

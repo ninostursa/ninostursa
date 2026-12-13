@@ -934,6 +934,8 @@ begin
     'audit', (select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb) from audit a));
   res := res || jsonb_build_object(
     'plan', (select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb) from plan p),
+    'plan_depts', (select coalesce(jsonb_agg(to_jsonb(d)), '[]'::jsonb) from plan_depts d),
+    'plan_dept_members', (select coalesce(jsonb_agg(to_jsonb(m)), '[]'::jsonb) from plan_dept_members m),
     'leave_requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from leave_requests r),
     'month_confirm', (select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from month_confirm c),
     -- Krankmeldungen nur als Liste (die Dateien selbst bleiben in der Datenbank)
@@ -1264,6 +1266,24 @@ create table if not exists plan (
 );
 create index if not exists plan_day on plan(day);
 
+-- Abteilungen für den Dienstplan (z. B. Küche, Service). Eine Person kann in mehreren sein, jede Abteilung hat ihre eigene Reihenfolge.
+-- Pro Person und Tag gibt es trotzdem nur einen Plan-Eintrag: wer in zwei Abteilungen ist, sieht in beiden denselben Tag.
+create table if not exists plan_depts (
+  id    uuid primary key default gen_random_uuid(),
+  name  text not null check (length(btrim(name)) between 1 and 40),
+  pos   int not null default 0
+);
+create unique index if not exists plan_depts_name on plan_depts(lower(btrim(name)));
+create table if not exists plan_dept_members (
+  dept_id     uuid not null references plan_depts(id) on delete cascade,
+  employee_id uuid not null references employees(id) on delete cascade,
+  pos         int not null default 0,
+  primary key (dept_id, employee_id)
+);
+alter table plan_depts enable row level security;
+alter table plan_dept_members enable row level security;
+revoke all on plan_depts, plan_dept_members from anon, authenticated;
+
 -- Urlaubs- und Zeitausgleichsanträge (Zeitraum). Freigabe trägt die Tage in den Dienstplan und damit als Eintrag ein.
 create table if not exists leave_requests (
   id            uuid primary key default gen_random_uuid(),
@@ -1391,18 +1411,25 @@ begin
     'plan', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', employee_id, 'day', day, 'code', code,
                  'von', to_char(von, 'HH24:MI'), 'note', note)), '[]'::jsonb) from plan where day between p_from and p_to),
     'entries', entries_json(null, p_from, p_to),
+    'depts', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name,
+                'members', (select coalesce(jsonb_agg(m.employee_id order by m.pos, e.name), '[]'::jsonb)
+                              from plan_dept_members m join employees e on e.id = m.employee_id where m.dept_id = d.id and e.active))
+                order by d.pos, d.name), '[]'::jsonb) from plan_depts d),
     'leave_requests', (select coalesce(jsonb_agg(leave_request_json(r) order by r.from_date), '[]'::jsonb) from leave_requests r
                         where r.status in ('pending', 'approved') and r.from_date <= p_to and r.to_date >= p_from));
 end $$;
 
--- Vorwoche übernehmen: Dienste und freie Tage der Woche davor, nur in leere Zellen
-create or replace function chef_plan_copy(p_week date) returns jsonb
+-- Vorwoche übernehmen: Dienste und freie Tage der Woche davor, nur in leere Zellen (optional nur eine Abteilung)
+drop function if exists chef_plan_copy(date);
+create or replace function chef_plan_copy(p_week date, p_dept uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare r record; n int := 0; mon date := week_start(p_week);
 begin
   perform require_chef();
   for r in select p.* from plan p join employees e on e.id = p.employee_id
-            where e.active and e.in_plan and p.day between mon - 7 and mon - 1 and p.code in ('w', 'f')
+            where e.active and p.day between mon - 7 and mon - 1 and p.code in ('w', 'f')
+              and (case when p_dept is null then e.in_plan
+                        else exists (select 1 from plan_dept_members m where m.dept_id = p_dept and m.employee_id = e.id) end)
               and not exists (select 1 from plan q where q.employee_id = p.employee_id and q.day = p.day + 7) loop
     perform plan_put(r.employee_id, r.day + 7, r.code, r.von, r.note, chef_actor() || ' (Dienstplan)');
     n := n + 1;
@@ -1411,18 +1438,65 @@ begin
 end $$;
 
 -- Wer im Plan erscheint, Farbe und Reihenfolge: {"items": [{"id": ..., "in_plan": true, "color": "#f5c99b", "pos": 1}, ...]}
+-- Mit "dept": in_plan heißt dann „gehört zu dieser Abteilung“, pos ist die Reihenfolge in der Abteilung.
 create or replace function chef_plan_people(p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare i jsonb;
+declare i jsonb; dp uuid := nullif(p_items->>'dept', '')::uuid;
+begin
+  perform require_chef();
+  if dp is not null and not exists (select 1 from plan_depts where id = dp) then
+    return jsonb_build_object('ok', false, 'error', 'Diese Abteilung gibt es nicht mehr.');
+  end if;
+  for i in select * from jsonb_array_elements(coalesce(p_items->'items', '[]'::jsonb)) loop
+    update employees set plan_color = case when i->>'color' ~ '^#[0-9a-fA-F]{6}$' then i->>'color' else plan_color end
+     where id = (i->>'id')::uuid;
+    if dp is null then
+      update employees set in_plan = coalesce((i->>'in_plan')::boolean, in_plan), plan_pos = coalesce((i->>'pos')::int, plan_pos)
+       where id = (i->>'id')::uuid;
+    elsif coalesce((i->>'in_plan')::boolean, false) then
+      insert into plan_dept_members(dept_id, employee_id, pos) values (dp, (i->>'id')::uuid, coalesce((i->>'pos')::int, 0))
+      on conflict (dept_id, employee_id) do update set pos = excluded.pos;
+    else
+      delete from plan_dept_members where dept_id = dp and employee_id = (i->>'id')::uuid;
+    end if;
+  end loop;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Abteilungen anlegen, umbenennen, sortieren, löschen: {"items": [{"id": null|uuid, "name": "Küche"}, ...]} in der gewünschten Reihenfolge.
+-- Abteilungen, die nicht mehr in der Liste stehen, werden gelöscht (der Plan selbst bleibt).
+create or replace function chef_plan_depts(p_items jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare i jsonb; n int := 0; keep uuid[] := '{}'; nid uuid; nm text;
 begin
   perform require_chef();
   for i in select * from jsonb_array_elements(coalesce(p_items->'items', '[]'::jsonb)) loop
-    update employees set in_plan = coalesce((i->>'in_plan')::boolean, in_plan),
-           plan_color = case when i->>'color' ~ '^#[0-9a-fA-F]{6}$' then i->>'color' else plan_color end,
-           plan_pos = coalesce((i->>'pos')::int, plan_pos)
-     where id = (i->>'id')::uuid;
+    nm := btrim(coalesce(i->>'name', ''));
+    if nm = '' then continue; end if;
+    if length(nm) > 40 then return jsonb_build_object('ok', false, 'error', 'Name zu lang (höchstens 40 Zeichen).'); end if;
+    n := n + 1;
+    nid := nullif(i->>'id', '')::uuid;
+    if nid is not null and exists (select 1 from plan_depts where id = nid) then
+      update plan_depts set name = '#' || id::text where id = nid;  -- vorübergehend, damit Tauschen von Namen klappt
+      keep := keep || nid;
+    else
+      insert into plan_depts(name, pos) values ('#' || gen_random_uuid()::text, n) returning id into nid;
+      keep := keep || nid;
+    end if;
   end loop;
-  return jsonb_build_object('ok', true);
+  delete from plan_depts where not (id = any(keep));
+  n := 0;
+  for i in select * from jsonb_array_elements(coalesce(p_items->'items', '[]'::jsonb)) loop
+    nm := btrim(coalesce(i->>'name', ''));
+    if nm = '' then continue; end if;
+    n := n + 1;
+    begin
+      update plan_depts set name = nm, pos = n where id = keep[n];
+    exception when unique_violation then
+      raise exception 'Die Abteilung „%“ gibt es doppelt.', nm using errcode = 'P0001';
+    end;
+  end loop;
+  return jsonb_build_object('ok', true, 'ids', to_jsonb(keep));
 end $$;
 
 -- Beginn, wenn im Plan nur „X“ ohne Uhrzeit steht (null = keiner)
@@ -1436,12 +1510,14 @@ begin
 end $$;
 
 -- Mitarbeiter mit geändertem Plan per Push informieren (Übersicht der nächsten 14 Tage)
-create or replace function chef_plan_notify() returns jsonb
+drop function if exists chef_plan_notify();
+create or replace function chef_plan_notify(p_dept uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare e record; n int := 0; m int := 0; body text; td date := vienna_today();
 begin
   perform require_chef();
-  for e in select id from employees where active and plan_changed_at > coalesce(plan_notified_at, '-infinity') loop
+  for e in select x.id from employees x where x.active and x.plan_changed_at > coalesce(x.plan_notified_at, '-infinity')
+            and (p_dept is null or exists (select 1 from plan_dept_members d where d.dept_id = p_dept and d.employee_id = x.id)) loop
     select string_agg(push_day(p.day) || ' ' || plan_label(p), ' · ' order by p.day) into body
       from plan p where p.employee_id = e.id and p.day between td and td + 13 and p.code in ('w', 'u', 'za');
     m := m + push_to_emp(e.id, 'Dienstplan aktualisiert', coalesce('Deine nächsten Tage: ' || body, 'In den nächsten zwei Wochen ist für dich kein Dienst geplant.'), 'dienstplan');
@@ -1703,8 +1779,8 @@ grant execute on function
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup(),
   chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
-  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date), chef_plan_people(jsonb),
-  chef_plan_default(time), chef_plan_notify(), chef_leave_decide(uuid, boolean, text),
+  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb),
+  chef_plan_default(time), chef_plan_notify(uuid), chef_leave_decide(uuid, boolean, text),
   chef_sick_note(uuid), chef_sick_note_delete(uuid)
 to authenticated;
 -- nur für die Edge Function „push“
