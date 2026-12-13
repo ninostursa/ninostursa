@@ -286,6 +286,9 @@ function dayDlg(opts) {
     '<label class="lbl">Pause in Minuten' + infoI('pause') + '<input type="number" id="day-pause" min="0" max="600" step="5" inputmode="numeric" value="' + (base && base.pause || 0) + '"></label>' +
     '<div class="row">' + [0, 15, 30, 45, 60].map(function (v) { return '<button type="button" class="btn sm" data-p="' + v + '">' + (v ? v + ' min' : 'keine') + '</button>'; }).join('') + '</div>' +
     '<div class="daysum"><span id="day-note" class="small">Tagessumme</span><b id="day-sum">–</b></div></div>' +
+    (opts.saveRange ? '<div id="day-range" class="stack"><label class="lbl">bis einschließlich' + infoI('p_range') + '<input type="date" id="day-to" value="' + opts.date + '" min="' + opts.date + '" max="' + addDays(opts.date, 92) + '"></label>' +
+      '<div class="row">' + [['1 Woche', 6], ['2 Wochen', 13], ['3 Wochen', 20]].map(function (o) { return '<button type="button" class="btn sm" data-dto="' + addDays(opts.date, o[1]) + '">' + o[0] + '</button>'; }).join('') + '</div>' +
+      '<p class="small muted" id="day-rinfo"></p></div>' : '') +
     (opts.mode === 'request' ? '<label class="lbl">Begründung (für den Chef)' + infoI('nachtrag') + '<textarea id="day-reason" maxlength="300" placeholder="z. B. Eintragen vergessen">' + esc(req && req.status === 'pending' && req.note || '') + '</textarea></label>' : '') +
     '<p class="err" id="day-err"></p>' +
     '<div class="row">' +
@@ -303,6 +306,13 @@ function dayDlg(opts) {
     if (c.von && c.bis) { sum = fmtH(minutesOf(c)) + '\u00a0h'; if (toMin(c.bis) <= toMin(c.von)) note = 'Tagessumme · Ende am Folgetag'; }
     else if (c.von) note = opts.mode === 'request' ? 'Bitte auch das Ende eintragen' : 'Ende noch offen – später ergänzen';
     document.getElementById('day-note').textContent = note; document.getElementById('day-sum').textContent = sum;
+    var rb = document.getElementById('day-range');
+    if (rb) {
+      var to = document.getElementById('day-to').value, n = to > opts.date ? Math.round((dateObj(to) - dateObj(opts.date)) / 864e5) + 1 : 1;
+      rb.hidden = c.kind === 'w';
+      document.getElementById('day-rinfo').textContent = n < 2 ? 'Nur dieser Tag. Für mehrere Tage das Ende wählen.' :
+        n + ' Kalendertage bis ' + fmtDay(to) + (c.kind === 'f' ? '' : ' Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst bleiben, wie sie sind.');
+    }
   }
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
   function busy(b) { Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = b; }); }
@@ -317,6 +327,7 @@ function dayDlg(opts) {
     var b = ev.target.closest('button'); if (!b) return;
     var d = b.getAttribute('data-d');
     if (b.hasAttribute('data-p')) { pa.value = b.getAttribute('data-p'); upd(); }
+    else if (b.hasAttribute('data-dto')) { document.getElementById('day-to').value = b.getAttribute('data-dto'); upd(); }
     else if (d === 'no') closeDlg();
     else if (d === 'del') run(opts.save({ kind: 'del', von: null, bis: null, pause: 0 }), 'Eintrag gelöscht');
     else if (d === 'withdraw') run(opts.withdraw(), 'Antrag zurückgezogen');
@@ -339,6 +350,16 @@ function dayDlg(opts) {
       if (c.bis && c.pause >= (toMin(c.bis) - toMin(c.von) + 1440) % 1440) { err.textContent = 'Die Pause ist länger als die Arbeitszeit.'; return; }
     } else { c.von = null; c.bis = null; c.pause = 0; }
     if (!c.bis) c.bis = null;
+    var dto = document.getElementById('day-to');
+    if (opts.saveRange && c.kind !== 'w' && dto && dto.value > opts.date) {
+      if (dto.value > addDays(opts.date, 92)) { err.textContent = 'Höchstens drei Monate auf einmal.'; return; }
+      busy(true); err.textContent = '';
+      opts.saveRange(c.kind, dto.value).then(function (r) {
+        if (!r.ok) { busy(false); err.textContent = r.error; return; }
+        closeDlg(); toast(r.warning || rangeToast(r)); opts.done && opts.done(); planStale();
+      }).catch(function (x) { busy(false); err.textContent = x.message; });
+      return;
+    }
     if (opts.mode === 'request') run(opts.save(c, (document.getElementById('day-reason').value || '').trim()), 'Nachtrag an den Chef gesendet');
     else run(opts.save(c), 'Gespeichert');
   };
@@ -593,6 +614,7 @@ var HELP = {
   t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
   t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
   t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer.'],
+  p_range: ['plan', 'Zeitraum eintragen', 'Bei Frei, Urlaub, Guttag und Krankenstand kann man gleich mehrere Tage auf einmal eintragen: Ende wählen oder „1 Woche“, „2 Wochen“, „3 Wochen“ antippen. Bei Urlaub, Guttag und Krankenstand bleiben Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst unberührt, damit nichts doppelt zählt. Höchstens drei Monate auf einmal.'],
   p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Am schnellsten: im Plan auf den Namen tippen und die Abteilungen anhaken. Unter jedem Namen steht klein, zu welchen Abteilungen die Person gehört. Oder oben die Abteilung antippen und bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
@@ -1475,6 +1497,7 @@ function chefDay(empId, date) {
   var E = mapBy(st.ov.entries.filter(function (x) { return x.employee_id === empId; }));
   dayDlg({ date: date, entry: E[date], mode: 'chef', who: empName(empId), done: loadOverview,
     save: function (c) { return rpc('chef_save_entry', { p_emp: empId, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); },
+    saveRange: function (kind, to) { return rpc('chef_plan_set_range', { p_emp: empId, p_from: date, p_to: to, p_code: kind }); },
     history: function () { return rpc('chef_history', { p_emp: empId, p_date: date }); } });
 }
 function fixOpenShift(empId, date) {
@@ -1837,14 +1860,27 @@ function planCellDlg(key) {
     (dv ? '<p class="small muted">Vorschlag laut Beginnzeiten' + (dv[1] ? ' ' + esc(dv[1]) : '') + ' (' + (hn ? 'Feiertag' : WDL[dateObj(day).getDay()]) + ').</p>' : (!p || p.code !== 'w' ? '<p class="small muted">Für diesen Tag gibt es keine feste Beginnzeit, bitte wählen.</p>' : '')) +
     '<label class="lbl">Notiz (freiwillig, z. B. Buffet)<input type="text" id="pc-note" maxlength="40" value="' + esc(p && p.note || '') + '" autocomplete="off"></label>' +
     (nl.length ? '<div class="row">' + nl.map(function (n2) { return '<button type="button" class="btn sm" data-pn="' + esc(n2) + '">' + esc(n2) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
+    '<div id="pc-range" class="stack"><label class="lbl">bis einschließlich' + infoI('p_range') + '<input type="date" id="pc-to" value="' + day + '" min="' + day + '" max="' + addDays(day, 92) + '"></label>' +
+    '<div class="row">' + [['1 Woche', 6], ['2 Wochen', 13], ['3 Wochen', 20]].map(function (o) { return '<button type="button" class="btn sm" data-pto="' + addDays(day, o[1]) + '">' + o[0] + '</button>'; }).join('') + '</div>' +
+    '<p class="small muted" id="pc-rinfo"></p></div>' +
     '<p class="err" id="pc-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button>' +
     (day < last ? '<button type="submit" class="btn grow" data-next="1">Speichern, nächster Tag ›</button>' : '') +
     '<button type="submit" class="btn primary grow">Speichern</button></div></form>');
   var f = document.getElementById('pcform'), err = document.getElementById('pc-err'), next = false;
-  function upd() { document.getElementById('pc-w').hidden = f.elements.pk.value !== 'w'; }
-  f.addEventListener('change', upd); upd();
+  var toEl = document.getElementById('pc-to');
+  function upd() {
+    var k = f.elements.pk.value, rng = ['f', 'u', 'za', 'ks'].indexOf(k) >= 0;
+    document.getElementById('pc-w').hidden = k !== 'w';
+    document.getElementById('pc-range').hidden = !rng;
+    var to = toEl.value, n = to > day ? Math.round((dateObj(to) - dateObj(day)) / 864e5) + 1 : 1;
+    document.getElementById('pc-rinfo').textContent = !rng || n < 2 ? 'Nur dieser Tag. Für mehrere Tage das Ende wählen.' :
+      n + ' Kalendertage, ' + fmtDay(day) + ' bis ' + fmtDay(to) + (k === 'f' ? '' : ' Feiertage und laut Plan freie Tage bleiben frei.');
+    var nb = f.querySelector('[data-next]'); if (nb) nb.hidden = rng && to > day;
+  }
+  f.addEventListener('change', upd); f.addEventListener('input', upd); upd();
   dlg.onclick = function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-pto')) { toEl.value = b.getAttribute('data-pto'); upd(); return; }
     if (b.getAttribute('data-d') === 'no') closeDlg();
     else if (b.hasAttribute('data-pn')) document.getElementById('pc-note').value = b.getAttribute('data-pn');
     next = b.hasAttribute('data-next');
@@ -1852,15 +1888,23 @@ function planCellDlg(key) {
   f.onsubmit = function (ev) {
     ev.preventDefault(); err.textContent = '';
     var code = f.elements.pk.value || null, von = code === 'w' ? timeVal(document.getElementById('pc-von')) || null : null;
+    var to = toEl.value, rng = code && code !== 'w' && to && to > day;
+    if (rng && to > addDays(day, 92)) { err.textContent = 'Höchstens drei Monate auf einmal.'; return; }
     Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = true; });
-    rpc('chef_plan_set', { p_emp: empId, p_day: day, p_code: code, p_von: von, p_note: code === 'w' ? document.getElementById('pc-note').value.trim() : null }).then(function (r) {
+    (rng ? rpc('chef_plan_set_range', { p_emp: empId, p_from: day, p_to: to, p_code: code })
+         : rpc('chef_plan_set', { p_emp: empId, p_day: day, p_code: code, p_von: von, p_note: code === 'w' ? document.getElementById('pc-note').value.trim() : null })).then(function (r) {
       if (!r.ok) { err.textContent = r.error; Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; }); return; }
       if (r.warning) toast(r.warning);
+      else if (rng) toast(rangeToast(r));
+      if (rng) next = false;
       var go2 = next;
       loadPlan().then(function () { if (go2) planCellDlg(empId + '|' + addDays(day, 1)); else closeDlg(); });
       if (code !== 'w') loadOverviewQuiet();
     }).catch(function (x) { err.textContent = x.message; Array.prototype.forEach.call(f.querySelectorAll('button'), function (y) { y.disabled = false; }); });
   };
+}
+function rangeToast(r) {
+  return plural(r.count, 'Tag', 'Tage') + ' eingetragen' + (r.skipped ? ', ' + plural(r.skipped, 'Tag', 'Tage') + ' frei gelassen (Feiertag, frei laut Plan oder schon gearbeitet)' : '') + '.';
 }
 function loadOverviewQuiet() { rpc('chef_overview', { p_year: st.y, p_month: st.m }).then(function (d) { st.ov = d; }).catch(function () {}); }
 function planPeopleDlg() {

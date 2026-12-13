@@ -1397,6 +1397,33 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Zeitraum auf einmal: Urlaub, Guttage, Krankenstand oder frei von bis (höchstens 92 Tage).
+-- Bei U/GT/KS bleiben Feiertage, laut Plan freie Tage und Tage mit echtem Dienst-Eintrag unberührt.
+create or replace function chef_plan_set_range(p_emp uuid, p_from date, p_to date, p_code text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare d date; n int := 0; j jsonb; act text;
+begin
+  perform require_chef();
+  if p_code not in ('f', 'u', 'za', 'ks') then return jsonb_build_object('ok', false, 'error', 'Für einen Zeitraum nur Frei, Urlaub, Guttag oder Krankenstand.'); end if;
+  if p_to < p_from then return jsonb_build_object('ok', false, 'error', '„bis“ liegt vor „von“.'); end if;
+  if p_to - p_from > 92 then return jsonb_build_object('ok', false, 'error', 'Höchstens drei Monate auf einmal.'); end if;
+  if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
+  act := chef_actor() || ' (Zeitraum)';
+  for d in select g::date from generate_series(p_from, p_to, interval '1 day') g
+            where p_code = 'f' or g::date in (select * from leave_range_days(p_emp, p_from, p_to)) loop
+    perform plan_put(p_emp, d, p_code, null, null, act);
+    n := n + 1;
+  end loop;
+  if p_code in ('u', 'za') then
+    j := leave_json(p_emp, p_to);
+    if (p_code = 'u' and (j->>'u_left')::numeric < -0.004) or (p_code = 'za' and (j->>'za_left')::numeric < -0.004) then
+      return jsonb_build_object('ok', true, 'count', n, 'skipped', (p_to - p_from + 1) - n,
+        'warning', 'Gespeichert. Achtung: ' || case when p_code = 'u' then 'Urlaub' else 'Guttage' end || ' damit im Minus.');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'count', n, 'skipped', (p_to - p_from + 1) - n);
+end $$;
+
 -- Alles für Wochenplan und Urlaubskalender (höchstens 62 Tage)
 create or replace function chef_plan_range(p_from date, p_to date) returns jsonb
 language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
@@ -1853,7 +1880,7 @@ grant execute on function
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup(),
   chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
-  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb), chef_plan_emp_depts(uuid, uuid[]),
+  chef_plan_set(uuid, date, text, time, text), chef_plan_set_range(uuid, date, date, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb), chef_plan_emp_depts(uuid, uuid[]),
   chef_plan_default(time), chef_plan_notify(uuid), chef_leave_decide(uuid, boolean, text),
   chef_sick_note(uuid), chef_sick_note_delete(uuid)
 to authenticated;
