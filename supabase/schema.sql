@@ -1325,6 +1325,19 @@ create table if not exists sick_notes (
 );
 create index if not exists sick_notes_emp on sick_notes(employee_id, day);
 
+-- Datenschutz: Fotos von Krankmeldungen nach 12 Monaten automatisch löschen (der Krankenstand in der Liste bleibt)
+create or replace function sick_cleanup() returns int
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare n int;
+begin
+  delete from sick_notes where day < (vienna_today() - interval '12 months')::date;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+do $$ begin
+  perform cron.schedule('stundenliste-cleanup', '17 3 * * *', 'select public.sick_cleanup()');
+exception when others then raise notice 'Keine tägliche Löschung eingerichtet: %', sqlerrm; end $$;
+
 -- Wer wann gesichert hat
 create table if not exists backup_log (
   id bigserial primary key,

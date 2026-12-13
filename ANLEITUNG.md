@@ -170,7 +170,7 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 ## Heute, Krankmeldung, Monatsbestätigung
 
 - **Zu erledigen → Heute**: wer heute laut Plan Dienst hat, wer schon eingetragen ist und wer fehlt.
-- **Krankmeldung:** Mitarbeiter fotografieren die Bestätigung mit **Krankmeldung schicken** (Foto wird verkleinert, PDF bis 3 MB). Nach dem Eintragen von Krankenstand fragt die App danach. Chefs bekommen eine Push-Nachricht und sehen das Bild unter **Zu erledigen** oder über die Büroklammer in der Stundenliste. Es sind Gesundheitsdaten: nach der Ablage in der Personalakte in der App löschen. In der Sicherung steht nur, dass es eine Krankmeldung gab, nicht das Bild.
+- **Krankmeldung:** Mitarbeiter fotografieren die Bestätigung mit **Krankmeldung schicken** (Foto wird verkleinert, PDF bis 3 MB). Nach dem Eintragen von Krankenstand fragt die App danach. Chefs bekommen eine Push-Nachricht und sehen das Bild unter **Zu erledigen** oder über die Büroklammer in der Stundenliste. Es sind Gesundheitsdaten: nach der Ablage in der Personalakte in der App löschen. In der Sicherung steht nur, dass es eine Krankmeldung gab, nicht das Bild. Aus Datenschutzgründen löscht die App die Fotos und PDFs 12 Monate nach dem Krankenstandstag automatisch; der Krankenstand in der Stundenliste bleibt.
 - **Monat bestätigen:** Ist ein Monat vorbei und gesperrt, bestätigt die Person unter der Liste, dass alles stimmt. Die App erinnert am 2. und 6. des Monats. Im Reiter **Monat** steht in der Spalte **Bestätigt**, wer bestätigt hat. Wird danach noch etwas geändert, steht dort „geändert“ und die Person muss neu bestätigen.
 
 ## Excel für die Lohnverrechnung
