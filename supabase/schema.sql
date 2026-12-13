@@ -1280,6 +1280,7 @@ create table if not exists plan_dept_members (
   pos         int not null default 0,
   primary key (dept_id, employee_id)
 );
+alter table plan_depts add column if not exists times jsonb not null default '{}'::jsonb;
 alter table plan_depts enable row level security;
 alter table plan_dept_members enable row level security;
 revoke all on plan_depts, plan_dept_members from anon, authenticated;
@@ -1411,7 +1412,8 @@ begin
     'plan', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', employee_id, 'day', day, 'code', code,
                  'von', to_char(von, 'HH24:MI'), 'note', note)), '[]'::jsonb) from plan where day between p_from and p_to),
     'entries', entries_json(null, p_from, p_to),
-    'depts', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name,
+    'default_times', coalesce((select value->'days' from settings where key = 'plan'), '{}'::jsonb),
+    'depts', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'times', d.times,
                 'members', (select coalesce(jsonb_agg(m.employee_id order by m.pos, e.name), '[]'::jsonb)
                               from plan_dept_members m join employees e on e.id = m.employee_id where m.dept_id = d.id and e.active))
                 order by d.pos, d.name), '[]'::jsonb) from plan_depts d),
@@ -1505,7 +1507,31 @@ language plpgsql volatile security definer set search_path = public, extensions,
 begin
   perform require_chef();
   insert into settings(key, value) values ('plan', jsonb_build_object('von', to_char(p_von, 'HH24:MI')))
-  on conflict (key) do update set value = excluded.value;
+  on conflict (key) do update set value = coalesce(settings.value, '{}'::jsonb) || jsonb_build_object('von', to_char(p_von, 'HH24:MI'));
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Beginnzeiten bei „X“ je Wochentag: {"1": "14:00", ..., "7": "12:00", "h": null}  (1 = Montag, 7 = Sonntag, h = Feiertag; leer = jedes Mal eintragen)
+-- p_dept null = für Personen ohne Abteilung bzw. die Ansicht „Alle“
+create or replace function chef_plan_times(p_dept uuid, p_times jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare k text; v text; t jsonb := '{}'::jsonb;
+begin
+  perform require_chef();
+  for k in select unnest(array['1', '2', '3', '4', '5', '6', '7', 'h']) loop
+    v := nullif(btrim(coalesce(p_times->>k, '')), '');
+    if v is not null then
+      if v !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' then return jsonb_build_object('ok', false, 'error', 'Ungültige Uhrzeit: ' || v); end if;
+      t := t || jsonb_build_object(k, v);
+    end if;
+  end loop;
+  if p_dept is null then
+    insert into settings(key, value) values ('plan', jsonb_build_object('days', t))
+    on conflict (key) do update set value = (coalesce(settings.value, '{}'::jsonb) - 'von') || jsonb_build_object('days', t);
+  else
+    update plan_depts set times = t where id = p_dept;
+    if not found then return jsonb_build_object('ok', false, 'error', 'Diese Abteilung gibt es nicht mehr.'); end if;
+  end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -1779,7 +1805,7 @@ grant execute on function
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup(),
   chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
-  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb),
+  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb),
   chef_plan_default(time), chef_plan_notify(uuid), chef_leave_decide(uuid, boolean, text),
   chef_sick_note(uuid), chef_sick_note_delete(uuid)
 to authenticated;

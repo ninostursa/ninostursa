@@ -149,13 +149,14 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 
 - Zelle antippen und wählen: **X** (Dienst, optional mit Beginn und Notiz wie „SP“ oder „Buffet“), **FREI**, **U** (Urlaub), **GT** (Guttag/Zeitausgleich), **KS** (Krankenstand) oder leer. Mit **Speichern, nächster Tag ›** geht es gleich zum nächsten Tag.
 - **FREI, U, GT und KS** stehen sofort in der Stundenliste der Person. Die Person muss nichts tun.
-- Bei **X** ist der Beginn beim Eintragen schon ausgefüllt, die Person wählt nur noch das Ende. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan.
+- Bei **X** ist der Beginn beim Eintragen schon ausgefüllt, die Person wählt nur noch das Ende.
+- **Beginnzeiten** (unter dem Plan, pro Abteilung): je Wochentag und für Feiertage, z. B. Buffet Mo–Sa 14:00, So 12:00; Service Mo–Fr 15:30. Beim Setzen einer Zelle auf X ist diese Zeit schon eingetragen und lässt sich ändern. Wo der Beginn wechselt (Wochenende, Feiertage), das Feld leer lassen, dann wählt man ihn jedes Mal selbst.
 - Was die Person tatsächlich eingetragen hat, steht klein unter jeder Zelle. Fehlt für einen vergangenen Dienst der Eintrag, steht dort „fehlt“. Echte Einträge überschreibt der Plan nie.
 - **Vorwoche übernehmen** kopiert X und FREI der Vorwoche in leere Zellen.
 - **Mitarbeiter benachrichtigen** schickt allen, deren Plan sich geändert hat, eine Push-Nachricht mit ihren nächsten Diensten.
 - **Mitarbeiter & Farben**: wer im Plan steht, Reihenfolge und Farbe.
 - **Abteilungen** (z. B. Küche, Service): über dem Plan **+ Abteilungen anlegen**, dann die Abteilung antippen und bei **Mitarbeiter & Farben** anhaken, wer dazugehört. Jede Abteilung hat ihre eigene Reihenfolge. Eine Person kann in mehreren Abteilungen sein, hat aber pro Tag nur einen Eintrag, deshalb sieht man in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“, „Mitarbeiter benachrichtigen“, Drucken und der Urlaubskalender beziehen sich auf die gewählte Abteilung. **Alle** zeigt alle angehakten Personen wie bisher.
-- **Drucken** druckt den Plan im Querformat.
+- **Drucken** druckt den Plan im Querformat. **Als Bild teilen** macht ein Bild vom Plan, z. B. für WhatsApp. Am iPhone geht Drucken in der App vom Home-Bildschirm nicht (Einschränkung von Apple): Dort öffnet „Drucken“ das Teilen-Menü, darin „Drucken“ wählen.
 - Mitarbeiter sehen oben unter **Meine nächsten Dienste** die nächsten zwei Wochen.
 
 ## Urlaubsanträge und Urlaubskalender

@@ -414,3 +414,8 @@ table.cal tfoot td, table.cal tfoot th { font-weight: 700; height: 30px; }
 .deptbar .btn small { opacity: .7; font-weight: 500; margin-left: 2px; }
 .deptbar .btn.ghost { background: transparent; border-style: dashed; }
 .pprow input[type=text] { flex: 1; min-width: 0; min-height: 40px; }
+
+.ptimes { align-items: center; gap: 10px; flex-wrap: wrap; }
+.ptrows { display: flex; flex-direction: column; gap: 6px; }
+.ptrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ptrow > span { font-weight: 600; min-width: 92px; }

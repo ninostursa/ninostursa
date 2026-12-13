@@ -578,7 +578,7 @@ var HELP = {
   p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Oben die Abteilung antippen, dann bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
-  p_default: ['plan', 'Standard-Beginn', 'Gilt für alle „X“ ohne eigene Uhrzeit. Leer lassen, wenn es keinen festen Beginn gibt, dann trägt die Person den Beginn selbst ein.'],
+  p_default: ['plan', 'Beginnzeiten', 'Pro Abteilung und Wochentag, z. B. Buffet Mo–Sa 14:00, So 12:00. Wenn du eine Zelle auf X setzt, ist dieser Beginn schon eingetragen. Du kannst ihn dort jederzeit ändern. Leer lassen, wo der Beginn wechselt (z. B. Wochenende oder Feiertage), dann wählst du ihn jedes Mal selbst. Für Feiertage gibt es eine eigene Zeile, sie geht vor dem Wochentag. In der Ansicht „Alle“ gilt die erste Abteilung der Person, sonst die Zeiten unter „Alle“.'],
   p_plan: ['plan', 'Wochenplan', 'Zelle antippen: X = Dienst (mit Beginn und Notiz, z. B. Buffet), FREI, U = Urlaub, GT = Guttag, KS = Krankenstand. FREI, U, GT und KS stehen sofort in der Stundenliste der Person. „Vorwoche übernehmen“ kopiert Dienste und freie Tage in leere Felder. „Mitarbeiter benachrichtigen“ schickt allen mit Änderungen eine Push-Nachricht mit ihren nächsten Diensten.'],
   p_cal: ['plan', 'Urlaubskalender', 'Ein Monat auf einen Blick: wer wann Urlaub, Guttag oder Krankenstand hat, dazu beantragter Urlaub mit „?“. Unten steht, wie viele an jedem Tag fehlen.'],
   m_arbeitstage: ['mon', 'Arbeitstage', 'Tage mit abgeschlossenem Dienst in diesem Monat.'],
@@ -1666,8 +1666,9 @@ function planWeek(d, pv) {
   h += '</tbody><tfoot><tr><th class="pn">Im Dienst</th>' + cnt.map(function (c) { return '<td class="num">' + c + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>';
   h += '<div class="row noprint"><button class="btn" data-act="pv-copy">Vorwoche übernehmen</button>' +
     '<button class="btn' + (changed ? ' primary' : '') + '" data-act="pv-notify"' + (changed ? '' : ' disabled') + '>Mitarbeiter benachrichtigen' + (changed ? ' (' + changed + ')' : '') + '</button>' +
-    '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button></div>';
-  h += '<div class="row noprint"><div class="lbl">Beginn bei „X“ ohne Uhrzeit' + infoI('p_default') + timeSel('pv-def', d.default_von, 'Standard-Beginn') + '</div></div>';
+    '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
+  var tdp = pvDept(d), tt = tdp ? tdp.times : d.default_times;
+  h += '<div class="row noprint ptimes"><span class="small"><b>Beginn bei X' + (tdp ? ' (' + esc(tdp.name) + ')' : '') + ':</b> ' + esc(fmtTimes(tt)) + infoI('p_default') + '</span><button class="btn sm" data-act="pv-times">Beginnzeiten ändern</button></div>';
   h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KS (Krankenstand) stehen sofort in der Stundenliste der Person. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
     (hidden ? ' ' + plural(hidden, 'Mitarbeiter ist', 'Mitarbeiter sind') + ' ausgeblendet („Mitarbeiter & Farben“).' : '') + '</p>';
   return h;
@@ -1696,8 +1697,61 @@ function planCal(d, pv) {
     '<tfoot><tr><th class="pn">Abwesend</th>' + cnt.map(function (c) { return '<td>' + (c || '') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
   h += '<div class="legend"><span><i class="c-u"></i>U Urlaub</span><span><i class="c-za"></i>GT Guttag/Zeitausgleich</span><span><i class="c-ks"></i>KS Krankenstand</span><span><i class="c-req"></i>? beantragt, noch nicht genehmigt</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
   h += '<p class="muted small noprint">Es erscheinen nur Personen' + (dp ? ' aus „' + esc(dp.name) + '“' : '') + ', die in diesem Monat abwesend sind. Urlaubsanträge genehmigst du im Reiter „Zu erledigen“.' + infoI('p_cal') + '</p>';
-  h += '<div class="row noprint"><button class="btn" data-act="pv-print">Drucken</button></div>';
+  h += '<div class="row noprint"><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
   return h;
+}
+
+/* Beginnzeiten je Wochentag: {"1": "14:00", ..., "7": "12:00", "h": "11:00"} (1 = Montag, h = Feiertag) */
+var TKEYS = ['1', '2', '3', '4', '5', '6', '7'];
+function timeKey(day) { return isHoliday(day) ? 'h' : String(dateObj(day).getDay() || 7); }
+function fmtTimes(t) {
+  t = t || {}; var parts = [], i = 0;
+  while (i < 7) {
+    var v = t[TKEYS[i]] || '', j = i;
+    while (j < 6 && (t[TKEYS[j + 1]] || '') === v) j++;
+    if (v) parts.push(WD[(i + 1) % 7] + (j > i ? (j > i + 1 ? '–' : ', ') + WD[(j + 1) % 7] : '') + ' ' + v);
+    i = j + 1;
+  }
+  var s = parts.length ? parts.join(' · ') : 'keine festen Zeiten';
+  return s + ' · Feiertag ' + (t.h || 'frei wählbar');
+}
+function planDefault(d, empId, day) {
+  var k = timeKey(day), dp = pvDept(d);
+  if (dp) return dp.times[k] ? [dp.times[k], dp.name] : null;
+  var hit = (d.depts || []).filter(function (x) { return x.members.indexOf(empId) >= 0 && x.times[k]; })[0];
+  if (hit) return [hit.times[k], hit.name];
+  if ((d.default_times || {})[k]) return [d.default_times[k], ''];
+  return null;
+}
+function timesDlg() {
+  var d = st.pv.data, dp = pvDept(d), t = (dp ? dp.times : d.default_times) || {};
+  var rows = TKEYS.map(function (k) { return [k, WDL[+k % 7]]; }).concat([['h', 'Feiertag']]);
+  openDlg('<form id="ptform" class="stack" novalidate><h2>Beginnzeiten' + (dp ? ' · ' + esc(dp.name) : '') + '</h2>' +
+    '<p class="small muted">Wird beim Setzen von X schon eingetragen. Leer lassen, wo der Beginn wechselt, dann wählst du ihn jedes Mal selbst.' + (dp ? '' : ' Gilt für die Ansicht „Alle“ und Personen ohne Abteilung.') + '</p>' +
+    '<div class="ptrows">' + rows.map(function (r) {
+      return '<div class="ptrow"><span>' + r[1] + '</span>' + timeSel('pt-' + r[0], t[r[0]] || null, r[1]) + '</div>';
+    }).join('') + '</div><button type="button" class="btn sm" data-ptcopy="1">Montag für Mo–Fr übernehmen</button>' +
+    '<p class="err" id="pt-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow">Speichern</button></div></form>');
+  var f = document.getElementById('ptform');
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.getAttribute('data-d') === 'no') closeDlg();
+    else if (b.hasAttribute('data-ptcopy')) {
+      var src = document.getElementById('pt-1');
+      ['2', '3', '4', '5'].forEach(function (k) {
+        var dst = document.getElementById('pt-' + k);
+        dst.querySelector('[data-h]').value = src.querySelector('[data-h]').value; dst.querySelector('[data-m]').value = src.querySelector('[data-m]').value;
+      });
+    }
+  };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); var o = {};
+    rows.forEach(function (r) { var v = timeVal(document.getElementById('pt-' + r[0])); if (v) o[r[0]] = v; });
+    rpc('chef_plan_times', { p_dept: dp ? dp.id : null, p_times: o }).then(function (r) {
+      if (!r.ok) { document.getElementById('pt-err').textContent = r.error; return; }
+      closeDlg(); toast('Beginnzeiten gespeichert'); planStale(); loadPlan();
+    }).catch(function (x) { document.getElementById('pt-err').textContent = x.message; });
+  };
 }
 function planCellDlg(key) {
   var d = st.pv.data, ix = key.split('|'), empId = ix[0], day = ix[1];
@@ -1706,11 +1760,13 @@ function planCellDlg(key) {
   var notes = {}; d.plan.forEach(function (x) { if (x.note) notes[x.note] = (notes[x.note] || 0) + 1; });
   var nl = Object.keys(notes).sort(function (a, b) { return notes[b] - notes[a]; }).slice(0, 6);
   var cur = p ? p.code : 'w', last = addDays(st.pv.week, 6), hn = isHoliday(day);
+  var dv = p && p.code === 'w' ? null : planDefault(d, empId, day), von0 = p && p.code === 'w' ? p.von : dv && dv[0];
   openDlg('<form id="pcform" class="stack" novalidate><h2>' + esc(e.name) + '</h2><p class="muted">' + esc(fmtDayLong(day)) + (hn ? ' · Feiertag: ' + esc(hn) : '') + '</p>' +
     '<div class="seg pcseg" role="radiogroup" aria-label="Plan für diesen Tag">' + [['w', 'X', 'Dienst'], ['f', 'FREI', 'frei'], ['u', 'U', 'Urlaub'], ['za', 'GT', 'Guttag'], ['ks', 'KS', 'krank'], ['', '–', 'leer']].map(function (o) {
       return '<label><input type="radio" name="pk" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>';
     }).join('') + '</div>' +
-    '<div id="pc-w" class="stack"><div class="lbl">Beginn (freiwillig)' + infoI('p_von') + timeSel('pc-von', p && p.von, 'Beginn') + '</div>' +
+    '<div id="pc-w" class="stack"><div class="lbl">Beginn (freiwillig)' + infoI('p_von') + timeSel('pc-von', von0, 'Beginn') + '</div>' +
+    (dv ? '<p class="small muted">Vorschlag laut Beginnzeiten' + (dv[1] ? ' ' + esc(dv[1]) : '') + ' (' + (hn ? 'Feiertag' : WDL[dateObj(day).getDay()]) + ').</p>' : (!p || p.code !== 'w' ? '<p class="small muted">Für diesen Tag gibt es keine feste Beginnzeit, bitte wählen.</p>' : '')) +
     '<label class="lbl">Notiz (freiwillig, z. B. Buffet)<input type="text" id="pc-note" maxlength="40" value="' + esc(p && p.note || '') + '" autocomplete="off"></label>' +
     (nl.length ? '<div class="row">' + nl.map(function (n2) { return '<button type="button" class="btn sm" data-pn="' + esc(n2) + '">' + esc(n2) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
     '<p class="err" id="pc-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button>' +
@@ -1842,10 +1898,91 @@ function planAction(a) {
   }
   if (a === 'pv-people') { planPeopleDlg(); return; }
   if (a === 'pv-depts') { deptsDlg(); return; }
-  if (a === 'pv-print') {
+  if (a === 'pv-times') { timesDlg(); return; }
+  if (a === 'pv-print' || a === 'pv-share') {
+    var dpx = pvDept(pv.data), r = pvRange(pv);
+    var ttl = (pv.mode === 'week' ? 'Dienstplan ' : 'Abwesenheiten ') + (dpx ? dpx.name + ' · ' : '') + (pv.mode === 'week' ? 'KW ' + isoWeek(pv.week) + ' · ' + fmtDM(r[0]) + '–' + fmtDM(r[1]) + r[1].slice(0, 4) : MON[pv.cm - 1] + ' ' + pv.cy);
+    var fn = (pv.mode === 'week' ? 'Dienstplan_' + (dpx ? dpx.name.replace(/[^\wäöüÄÖÜß-]+/g, '_') + '_' : '') + 'KW' + isoWeek(pv.week) : 'Abwesenheiten_' + pv.cy + '-' + pad2(pv.cm)) + '.png';
+    var sel = pv.mode === 'week' ? 'table.plan' : 'table.cal';
+    if (a === 'pv-share') { shareTable(sel, ttl, fn); return; }
+    if (printOrShare(sel, ttl, fn)) return;
     document.body.classList.add(pv.mode === 'week' ? 'print-plan' : 'print-cal');
     setTimeout(function () { window.print(); document.body.classList.remove('print-plan', 'print-cal'); }, 50);
   }
+}
+
+
+/* Tabelle als Bild (PNG) zum Teilen. Am iPhone geht Drucken in der App vom Home-Bildschirm nicht,
+   im Teilen-Menü gibt es aber „Drucken“, und das Bild lässt sich z. B. per WhatsApp schicken. */
+function iosHome() { return /iP(hone|ad|od)/.test(navigator.userAgent) && isStandalone() || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent) && isStandalone()); }
+function tableImage(table, title) {
+  var wrap = table.parentNode, sl = wrap.scrollLeft; wrap.scrollLeft = 0;
+  var tr0 = table.getBoundingClientRect(), pad = 16, head = title ? 34 : 0, sc = 2;
+  var W = Math.ceil(table.scrollWidth) + pad * 2, H = Math.ceil(tr0.height) + pad * 2 + head;
+  var cv = document.createElement('canvas'); cv.width = W * sc; cv.height = H * sc;
+  var g = cv.getContext('2d'); g.scale(sc, sc);
+  var cs0 = getComputedStyle(document.body);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  if (title) { g.fillStyle = '#1c2620'; g.font = '700 18px ' + cs0.fontFamily; g.textBaseline = 'middle'; g.fillText(title, pad, pad + 12); }
+  function bg(el) {
+    for (var x = el; x && x !== table.parentNode; x = x.parentNode) {
+      var c = getComputedStyle(x).backgroundColor;
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return '#ffffff';
+  }
+  Array.prototype.forEach.call(table.querySelectorAll('th,td'), function (el) {
+    var r = el.getBoundingClientRect(), x = r.left - tr0.left + pad, y = r.top - tr0.top + pad + head, w = r.width, h = r.height;
+    if (!w || !h) return;
+    var cs = getComputedStyle(el);
+    g.fillStyle = bg(el); g.fillRect(x, y, w, h);
+    g.strokeStyle = '#555'; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w, h);
+    var main = '', small = [];
+    Array.prototype.forEach.call(el.childNodes, function (n) {
+      if (n.nodeType === 3) main += n.textContent;
+      else if (n.nodeType === 1 && !n.classList.contains('info') && n.tagName !== 'BUTTON' && n.tagName !== 'svg') {
+        if (n.tagName === 'SMALL') small.push(n.textContent.trim()); else main += n.textContent;
+      }
+    });
+    main = main.trim(); small = small.filter(Boolean);
+    var lines = [], fsz = Math.min(parseFloat(cs.fontSize) || 14, 15);
+    if (main) lines.push([main, cs.fontWeight + ' ' + fsz + 'px ' + cs.fontFamily, cs.color]);
+    small.forEach(function (t) { lines.push([t, '500 ' + Math.round(fsz * .78) + 'px ' + cs0.fontFamily, '#5f6b63']); });
+    if (!lines.length) return;
+    var lh = fsz * 1.2, left = cs.textAlign === 'left' || cs.textAlign === 'start';
+    var y0 = y + h / 2 - (lines.length - 1) * lh / 2;
+    g.save(); g.beginPath(); g.rect(x + 2, y, w - 4, h); g.clip();
+    lines.forEach(function (L, i) {
+      g.font = L[1]; g.fillStyle = L[2]; g.textBaseline = 'middle'; g.textAlign = left ? 'left' : 'center';
+      g.fillText(L[0], left ? x + 8 : x + w / 2, y0 + i * lh);
+    });
+    g.restore();
+  });
+  wrap.scrollLeft = sl;
+  var u = cv.toDataURL('image/png'), bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: 'image/png' });
+}
+function shareFile(blob, name, hint) {
+  var file = null;
+  try { file = new File([blob], name, { type: blob.type }); } catch (e) { file = null; }
+  function save() {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Bild gespeichert: ' + name);
+  }
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: name.replace(/\.png$/, '') }).catch(function (e) { if (e && e.name !== 'AbortError') save(); });
+    if (hint) toast(hint);
+  } else save();
+}
+function shareTable(sel, title, name, hint) {
+  var t = document.querySelector(sel);
+  if (!t) { toast('Nichts zum Teilen gefunden.'); return; }
+  try { shareFile(tableImage(t, title), name, hint); } catch (e) { toast('Das Bild konnte nicht erstellt werden.'); }
+}
+function printOrShare(sel, title, name) {
+  if (iosHome()) { shareTable(sel, title, name, 'Zum Drucken im Teilen-Menü „Drucken“ wählen.'); return true; }
+  return false;
 }
 
 /* ================================================================ Chef: Heute, Urlaubsanträge, Krankmeldungen */
@@ -2141,7 +2278,7 @@ app.addEventListener('click', function (ev) {
     else if (a === 'refresh') { loadOverview().then(function () { toast('Aktualisiert'); }); }
     else if (a === 'sheet-back') { st.sheetEmp = null; render(); }
     else if (a === 'csv') exportCsv();
-    else if (a === 'print') window.print();
+    else if (a === 'print') { if (!printOrShare('main table', document.title, 'Stundenliste.png')) window.print(); }
     else if (a === 'backup') doBackup();
     else if (a === 'dev-add') textDlg('Betriebs-Tablet einrichten', 'Name für dieses Gerät', 'Tablet', function (name) {
       rpc('chef_register_device', { p_name: name }).then(function (r) { LS.set('device', r.token); st.tabletList = null; toast('Dieses Gerät ist jetzt ein Betriebs-Tablet'); loadOverview(); }).catch(function (e) { toast(e.message); });
@@ -2203,8 +2340,6 @@ app.addEventListener('keydown', function (ev) {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button], td[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
 app.addEventListener('change', function (ev) {
-  var pd = ev.target.closest && ev.target.closest('#pv-def');
-  if (pd) { var v0 = timeVal(pd); rpc('chef_plan_default', { p_von: v0 || null }).then(function () { toast(v0 ? 'Beginn ' + v0 + ' gespeichert' : 'Kein Standard-Beginn'); planStale(); loadPlan(); }).catch(function (e) { toast(e.message); }); return; }
   saveDraft(ev.target);
 });
 app.addEventListener('input', function (ev) {
