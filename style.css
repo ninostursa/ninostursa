@@ -388,6 +388,7 @@ table.plan td.pc { text-align: center; font-weight: 600; font-size: .95rem; heig
 table.plan td.pc small { display: block; font-size: .7rem; font-weight: 500; color: #333; }
 table.plan td.pc:hover, table.plan td.pc:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 table.plan td.p-f { color: #333; letter-spacing: .02em; }
+table.plan td.p-ft { color: var(--holiday-ink); font-weight: 600; opacity: .75; }
 table.plan td.p-u, table.plan td.p-za, table.plan td.p-ks { font-weight: 700; }
 table.plan td.p-ks { color: var(--ks-ink); }
 table.plan td.p-req { color: var(--urlaub-ink); font-style: italic; background-image: repeating-linear-gradient(45deg, rgba(36,69,127,.10) 0 6px, transparent 6px 12px); }

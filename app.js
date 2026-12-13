@@ -1745,6 +1745,7 @@ function planWeek(d, pv) {
       var key = e.id + '|' + k, p = P[key], x = E[key], lr = LR[key], cls = ['pc'], txt = '', sub = '';
       if (p) { txt = planText(p); cls.push('p-' + p.code); if (p.code === 'w') cnt[j]++; }
       else if (lr) { txt = (lr.kind === 'u' ? 'U' : 'GT') + '?'; cls.push('p-req'); sub = 'beantragt'; }
+      else if (isHoliday(k)) { txt = 'FT'; cls.push('p-ft'); }
       if (e.entry_date && k < e.entry_date) cls.push('pre');
       if (x && x.kind === 'w') sub = x.von + '–' + (x.bis || '…');
       else if (k < td && p && p.code === 'w' && !x) { sub = 'fehlt'; cls.push('miss'); }
@@ -1760,7 +1761,7 @@ function planWeek(d, pv) {
     '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
   var tdp = pvDept(d), tt = tdp ? tdp.times : d.default_times;
   h += '<div class="row noprint ptimes"><span class="small"><b>Beginn bei X' + (tdp ? ' (' + esc(tdp.name) + ')' : '') + ':</b> ' + esc(fmtTimes(tt)) + infoI('p_default') + '</span><button class="btn sm" data-act="pv-times">Beginnzeiten ändern</button></div>';
-  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KS (Krankenstand) stehen sofort in der Stundenliste der Person. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
+  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KS (Krankenstand) stehen sofort in der Stundenliste der Person. FT = Feiertag ohne Eintrag. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
     (hidden ? ' ' + plural(hidden, 'Mitarbeiter ist', 'Mitarbeiter sind') + ' ausgeblendet („Mitarbeiter & Farben“).' : '') + '</p>';
   return h;
 }
