@@ -244,7 +244,12 @@ function handleErr(e) {
 }
 
 /* ================================================================ Dialoge */
-function openDlg(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); }
+function openDlg(html) {
+  dlg.innerHTML = html; if (!dlg.open) dlg.showModal();
+  // nichts vorauswählen (sonst markiert das iPhone das erste „i“ mit Rahmen); nur Felder mit autofocus bekommen den Fokus
+  var af = dlg.querySelector('[autofocus]');
+  if (af) af.focus(); else { dlg.tabIndex = -1; dlg.focus({ preventScroll: true }); }
+}
 function closeDlg() { if (dlg.open) dlg.close(); dlg.innerHTML = ''; dlg.onclick = null; dlg.onkeydown = null; dlg.oninput = null; }
 dlg.addEventListener('cancel', function () { setTimeout(closeDlg, 0); });
 

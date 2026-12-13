@@ -242,7 +242,11 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .info { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px; margin: -4px 0 -4px 2px; vertical-align: middle; color: #9aa39c; cursor: help; border-radius: 6px; flex: none; text-transform: none; letter-spacing: 0; }
 .info svg { width: 16px; height: 16px; }
 .info:hover, .info:focus-visible { color: var(--accent); }
-.info:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.info { -webkit-tap-highlight-color: transparent; }
+.info:focus { outline: none; }
+.info:focus-visible { outline: none; box-shadow: none; }
+.info:focus-visible svg { border-radius: 50%; box-shadow: 0 0 0 2px var(--accent-2); }
+#dlg:focus, #dlg:focus-visible { outline: none; }
 .tip { position: fixed; z-index: 1000; background: var(--surface); color: var(--ink); border: 1.5px solid var(--line); border-left: 4px solid var(--accent);
   border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(28, 38, 32, .18); font-size: .9rem; font-weight: 400; line-height: 1.4;
   text-transform: none; letter-spacing: 0; text-align: left; white-space: normal; }
