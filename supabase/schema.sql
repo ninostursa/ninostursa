@@ -1397,11 +1397,41 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Urlaub, Guttage oder Krankenstand über einen Zeitraum in den Plan schreiben, passend zum Arbeitszyklus:
+-- pro Woche (Mo–So) nur so viele Tage wie laut Zyklus gearbeitet wird, abzüglich der anderen Arbeits- und
+-- Abwesenheitstage dieser Woche. Die übrigen Tage werden FREI. Feiertage, laut Plan freie Tage und Tage
+-- mit echtem Dienst bleiben unberührt (siehe leave_range_days).
+create or replace function leave_fill(p_emp uuid, p_from date, p_to date, p_code text, p_actor text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare wk date; d date; slots int; cyc int; nk int := 0; nf int := 0; elig date[];
+begin
+  select array_agg(x order by x) into elig from leave_range_days(p_emp, p_from, p_to) x;
+  elig := coalesce(elig, '{}');
+  for wk in select distinct week_start(x) from unnest(elig) x order by 1 loop
+    cyc := cycle_days(p_emp, wk);
+    if cyc is null then slots := 7;
+    else
+      select cyc - count(*) into slots
+        from generate_series(wk, wk + 6, interval '1 day') g(day)
+        left join entries x on x.employee_id = p_emp and x.work_date = g.day::date
+        left join plan p on p.employee_id = p_emp and p.day = g.day::date
+       where g.day::date <> all(elig)
+         and coalesce(x.kind, p.code) in ('w', 'u', 'za', 'ks')
+         and not (coalesce(x.kind, p.code) in ('u', 'za') and is_holiday(g.day::date));
+    end if;
+    for d in select x from unnest(elig) x where week_start(x) = wk order by x loop
+      if slots > 0 then perform plan_put(p_emp, d, p_code, null, null, p_actor); nk := nk + 1; slots := slots - 1;
+      else perform plan_put(p_emp, d, 'f', null, null, p_actor); nf := nf + 1; end if;
+    end loop;
+  end loop;
+  return jsonb_build_object('count', nk, 'free', nf);
+end $$;
+
 -- Zeitraum auf einmal: Urlaub, Guttage, Krankenstand oder frei von bis (höchstens 92 Tage).
 -- Bei U/GT/KS bleiben Feiertage, laut Plan freie Tage und Tage mit echtem Dienst-Eintrag unberührt.
 create or replace function chef_plan_set_range(p_emp uuid, p_from date, p_to date, p_code text) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare d date; n int := 0; j jsonb; act text;
+declare d date; n int := 0; nf int := 0; r jsonb; j jsonb; act text;
 begin
   perform require_chef();
   if p_code not in ('f', 'u', 'za', 'ks') then return jsonb_build_object('ok', false, 'error', 'Für einen Zeitraum nur Frei, Urlaub, Guttag oder Krankenstand.'); end if;
@@ -1409,19 +1439,22 @@ begin
   if p_to - p_from > 92 then return jsonb_build_object('ok', false, 'error', 'Höchstens drei Monate auf einmal.'); end if;
   if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
   act := chef_actor() || ' (Zeitraum)';
-  for d in select g::date from generate_series(p_from, p_to, interval '1 day') g
-            where p_code = 'f' or g::date in (select * from leave_range_days(p_emp, p_from, p_to)) loop
-    perform plan_put(p_emp, d, p_code, null, null, act);
-    n := n + 1;
-  end loop;
+  if p_code = 'f' then
+    for d in select g::date from generate_series(p_from, p_to, interval '1 day') g loop
+      perform plan_put(p_emp, d, 'f', null, null, act); n := n + 1;
+    end loop;
+  else
+    r := leave_fill(p_emp, p_from, p_to, p_code, act);
+    n := (r->>'count')::int; nf := (r->>'free')::int;
+  end if;
   if p_code in ('u', 'za') then
     j := leave_json(p_emp, p_to);
     if (p_code = 'u' and (j->>'u_left')::numeric < -0.004) or (p_code = 'za' and (j->>'za_left')::numeric < -0.004) then
-      return jsonb_build_object('ok', true, 'count', n, 'skipped', (p_to - p_from + 1) - n,
+      return jsonb_build_object('ok', true, 'count', n, 'free', nf, 'skipped', (p_to - p_from + 1) - n - nf,
         'warning', 'Gespeichert. Achtung: ' || case when p_code = 'u' then 'Urlaub' else 'Guttage' end || ' damit im Minus.');
     end if;
   end if;
-  return jsonb_build_object('ok', true, 'count', n, 'skipped', (p_to - p_from + 1) - n);
+  return jsonb_build_object('ok', true, 'count', n, 'free', nf, 'skipped', (p_to - p_from + 1) - n - nf);
 end $$;
 
 -- Alles für Wochenplan und Urlaubskalender (höchstens 62 Tage)
@@ -1720,9 +1753,7 @@ begin
   select * into r from leave_requests where id = p_id and status = 'pending' for update;
   if r.id is null then return jsonb_build_object('ok', false, 'error', 'Dieser Antrag ist schon erledigt.'); end if;
   if p_approve then
-    for d in select * from leave_range_days(r.employee_id, r.from_date, r.to_date) loop
-      perform plan_put(r.employee_id, d, r.kind, null, null, act || ' (Urlaubsantrag)');
-    end loop;
+    perform leave_fill(r.employee_id, r.from_date, r.to_date, r.kind, act || ' (Urlaubsantrag)');
     j := leave_json(r.employee_id, r.to_date);
     if (r.kind = 'u' and (j->>'u_left')::numeric < -0.004) or (r.kind = 'za' and (j->>'za_left')::numeric < -0.004) then
       warn := 'Genehmigt. Achtung: ' || case when r.kind = 'u' then 'Urlaub' else 'Guttage' end || ' damit im Minus.';

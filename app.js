@@ -311,7 +311,7 @@ function dayDlg(opts) {
       var to = document.getElementById('day-to').value, n = to > opts.date ? Math.round((dateObj(to) - dateObj(opts.date)) / 864e5) + 1 : 1;
       rb.hidden = c.kind === 'w';
       document.getElementById('day-rinfo').textContent = n < 2 ? 'Nur dieser Tag. Für mehrere Tage das Ende wählen.' :
-        n + ' Kalendertage bis ' + fmtDay(to) + (c.kind === 'f' ? '' : ' Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst bleiben, wie sie sind.');
+        n + ' Kalendertage bis ' + fmtDay(to) + (c.kind === 'f' ? '' : ' Pro Woche so viele Tage wie laut Arbeitszyklus, der Rest wird FREI. Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst bleiben, wie sie sind.');
     }
   }
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
@@ -614,7 +614,7 @@ var HELP = {
   t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
   t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
   t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer.'],
-  p_range: ['plan', 'Zeitraum eintragen', 'Bei Frei, Urlaub, Guttag und Krankenstand kann man gleich mehrere Tage auf einmal eintragen: Ende wählen oder „1 Woche“, „2 Wochen“, „3 Wochen“ antippen. Bei Urlaub, Guttag und Krankenstand bleiben Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst unberührt, damit nichts doppelt zählt. Höchstens drei Monate auf einmal.'],
+  p_range: ['plan', 'Zeitraum eintragen', 'Bei Frei, Urlaub, Guttag und Krankenstand kann man gleich mehrere Tage auf einmal eintragen: Ende wählen oder „1 Woche“, „2 Wochen“, „3 Wochen“ antippen. Bei Urlaub, Guttag und Krankenstand trägt die App pro Woche nur so viele Tage ein, wie die Person laut Arbeitszyklus arbeitet (z. B. 5 Tage: 5 × U und 2 × FREI). Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst bleiben unberührt, damit nichts doppelt zählt. Höchstens drei Monate auf einmal.'],
   p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Am schnellsten: im Plan auf den Namen tippen und die Abteilungen anhaken. Unter jedem Namen steht klein, zu welchen Abteilungen die Person gehört. Oder oben die Abteilung antippen und bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
@@ -1875,7 +1875,7 @@ function planCellDlg(key) {
     document.getElementById('pc-range').hidden = !rng;
     var to = toEl.value, n = to > day ? Math.round((dateObj(to) - dateObj(day)) / 864e5) + 1 : 1;
     document.getElementById('pc-rinfo').textContent = !rng || n < 2 ? 'Nur dieser Tag. Für mehrere Tage das Ende wählen.' :
-      n + ' Kalendertage, ' + fmtDay(day) + ' bis ' + fmtDay(to) + (k === 'f' ? '' : ' Feiertage und laut Plan freie Tage bleiben frei.');
+      n + ' Kalendertage, ' + fmtDay(day) + ' bis ' + fmtDay(to) + (k === 'f' ? '' : ' Pro Woche so viele Tage wie laut Arbeitszyklus, der Rest wird FREI. Feiertage und laut Plan freie Tage bleiben frei.');
     var nb = f.querySelector('[data-next]'); if (nb) nb.hidden = rng && to > day;
   }
   f.addEventListener('change', upd); f.addEventListener('input', upd); upd();
@@ -1905,7 +1905,8 @@ function planCellDlg(key) {
   };
 }
 function rangeToast(r) {
-  return plural(r.count, 'Tag', 'Tage') + ' eingetragen' + (r.skipped ? ', ' + plural(r.skipped, 'Tag', 'Tage') + ' frei gelassen (Feiertag, frei laut Plan oder schon gearbeitet)' : '') + '.';
+  return plural(r.count, 'Tag', 'Tage') + ' eingetragen' + (r.free ? ', ' + r.free + ' × FREI (über dem Wochen-Zyklus)' : '') +
+    (r.skipped ? ', ' + plural(r.skipped, 'Tag', 'Tage') + ' unverändert (Feiertag, frei laut Plan oder schon gearbeitet)' : '') + '.';
 }
 function loadOverviewQuiet() { rpc('chef_overview', { p_year: st.y, p_month: st.m }).then(function (d) { st.ov = d; }).catch(function () {}); }
 function planPeopleDlg() {
