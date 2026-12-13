@@ -624,7 +624,7 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 
 create or replace function chef_actor() returns text
 language sql stable security definer set search_path = public, extensions, pg_temp as $$
-  select 'Chef ' || coalesce((select email from chefs where user_id = auth.uid()), '?')
+  select coalesce((select case when role = 'admin' then 'Superadmin ' else 'Chef ' end || coalesce(email, '?') from chefs where user_id = auth.uid()), 'Chef ?')
 $$;
 
 create or replace function chef_status() returns jsonb
