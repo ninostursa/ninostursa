@@ -199,10 +199,10 @@ $$;
 -- Österreichische Sozialversicherungsnummer: 10 Ziffern, 4. Ziffer ist die Prüfziffer.
 -- Zyklus, der an Tag d gilt (Wechselsystem nach Monaten)
 create or replace function cycle_days(p_emp uuid, d date) returns int language sql stable set search_path = public, pg_temp as $$
-  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then alt_days else days_per_week end from employees where id = p_emp
+  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then coalesce(alt_days, days_per_week) else days_per_week end from employees where id = p_emp
 $$;
 create or replace function cycle_hours(p_emp uuid, d date) returns numeric language sql stable set search_path = public, pg_temp as $$
-  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then alt_hours else hours_per_week end from employees where id = p_emp
+  select case when extract(month from d)::int = any(coalesce(alt_months, '{}')) then coalesce(alt_hours, hours_per_week) else hours_per_week end from employees where id = p_emp
 $$;
 
 -- Gesetzliche Feiertage in Österreich
