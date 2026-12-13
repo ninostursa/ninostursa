@@ -393,6 +393,13 @@ table.plan td.pre { background-image: repeating-linear-gradient(45deg, rgba(0,0,
 table.plan td.pg, table.plan th.pg { text-align: center; width: 56px; font-weight: 700; background: var(--surface); }
 table.plan tfoot th, table.plan tfoot td { background: var(--surface); height: 40px; font-size: .85rem; text-align: center; }
 table.plan tfoot th.pn { text-align: left; }
+table.plan tbody th.pn[data-pvn] { cursor: pointer; padding-top: 6px; padding-bottom: 6px; }
+table.plan tbody th.pn[data-pvn]:hover { filter: brightness(.96); }
+table.plan tbody th.pn[data-pvn]:focus-visible { outline: 3px solid var(--accent-2); outline-offset: -3px; }
+.ptags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.ptags i { font-style: normal; font-size: .68rem; font-weight: 600; line-height: 1.3; padding: 0 6px; border-radius: 999px; background: rgba(255,255,255,.75); color: var(--accent); border: 1px solid rgba(0,0,0,.12); }
+.ptags i.none { background: transparent; border-style: dashed; color: var(--muted); }
+.deptchecks { display: grid; gap: 10px; padding: 4px 0; }
 .pcseg { grid-template-columns: repeat(3, 1fr); }
 .pcseg span { display: flex; flex-direction: column; line-height: 1.1; padding: 6px 2px; }
 .pcseg span small { font-size: .72rem; font-weight: 500; opacity: .85; }

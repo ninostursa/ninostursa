@@ -1467,6 +1467,20 @@ end $$;
 
 -- Abteilungen anlegen, umbenennen, sortieren, löschen: {"items": [{"id": null|uuid, "name": "Küche"}, ...]} in der gewünschten Reihenfolge.
 -- Abteilungen, die nicht mehr in der Liste stehen, werden gelöscht (der Plan selbst bleibt).
+-- Abteilungen einer Person auf einmal setzen (aus dem Dienstplan: Namen antippen)
+create or replace function chef_plan_emp_depts(p_emp uuid, p_depts uuid[]) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
+  delete from plan_dept_members where employee_id = p_emp and dept_id <> all(coalesce(p_depts, '{}'));
+  insert into plan_dept_members(dept_id, employee_id, pos)
+  select d.id, p_emp, coalesce((select max(m.pos) + 1 from plan_dept_members m where m.dept_id = d.id), 0)
+    from plan_depts d where d.id = any(coalesce(p_depts, '{}'))
+  on conflict (dept_id, employee_id) do nothing;
+  return jsonb_build_object('ok', true);
+end $$;
+
 create or replace function chef_plan_depts(p_items jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare i jsonb; n int := 0; keep uuid[] := '{}'; nid uuid; nm text;
@@ -1839,7 +1853,7 @@ grant execute on function
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup(),
   chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
-  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb),
+  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb), chef_plan_emp_depts(uuid, uuid[]),
   chef_plan_default(time), chef_plan_notify(uuid), chef_leave_decide(uuid, boolean, text),
   chef_sick_note(uuid), chef_sick_note_delete(uuid)
 to authenticated;

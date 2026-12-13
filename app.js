@@ -593,7 +593,7 @@ var HELP = {
   t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
   t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
   t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer.'],
-  p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Oben die Abteilung antippen, dann bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
+  p_dept: ['plan', 'Abteilungen', 'Jede Abteilung (z. B. Küche, Service) hat ihren eigenen Plan mit eigener Reihenfolge. Am schnellsten: im Plan auf den Namen tippen und die Abteilungen anhaken. Unter jedem Namen steht klein, zu welchen Abteilungen die Person gehört. Oder oben die Abteilung antippen und bei „Mitarbeiter & Farben“ anhaken, wer dazugehört. Eine Person kann in mehreren Abteilungen sein: Sie hat trotzdem nur einen Plan pro Tag, also siehst du in jeder Abteilung, wenn sie schon woanders eingeteilt ist. „Vorwoche übernehmen“ und „Mitarbeiter benachrichtigen“ gelten nur für die gewählte Abteilung. „Alle“ zeigt alle, die bei „Mitarbeiter & Farben“ unter „Alle“ angehakt sind. Das Gerät merkt sich die zuletzt gewählte Abteilung.'],
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
   p_default: ['plan', 'Beginnzeiten', 'Pro Abteilung und Wochentag, z. B. Buffet Mo–Sa 14:00, So 12:00. Wenn du eine Zelle auf X setzt, ist dieser Beginn schon eingetragen. Du kannst ihn dort jederzeit ändern. Leer lassen, wo der Beginn wechselt (z. B. Wochenende oder Feiertage), dann wählst du ihn jedes Mal selbst. Für Feiertage gibt es eine eigene Zeile, sie geht vor dem Wochentag. In der Ansicht „Alle“ gilt die erste Abteilung der Person, sonst die Zeiten unter „Alle“.'],
@@ -1715,7 +1715,9 @@ function planWeek(d, pv) {
     return '<th class="' + (hn ? 'hol' : '') + (k === td ? ' today' : '') + '">' + WDL[dateObj(k).getDay()] + '<small>' + fmtDM(k) + (hn ? ' ' + esc(hn) : '') + '</small></th>';
   }).join('') + '<th class="pg">GT' + infoI('p_gt') + '</th></tr></thead><tbody>';
   emps.forEach(function (e, n) {
-    h += '<tr style="--pc:' + planColor(e, e._ci) + '"><th class="pn">' + esc(e.name) + '</th>';
+    var tags = (d.depts || []).filter(function (x) { return x.members.indexOf(e.id) >= 0; }).map(function (x) { return x.name; });
+    h += '<tr style="--pc:' + planColor(e, e._ci) + '"><th class="pn" data-pvn="' + e.id + '" tabindex="0" role="button" title="Abteilungen zuweisen" aria-label="' + esc(e.name + ': Abteilungen ' + (tags.length ? tags.join(', ') : 'keine')) + '">' + esc(e.name) +
+      '<span class="ptags noprint">' + (tags.length ? tags.map(function (t) { return '<i>' + esc(t) + '</i>'; }).join('') : '<i class="none">+ Abteilung</i>') + '</span></th>';
     days.forEach(function (k, j) {
       var key = e.id + '|' + k, p = P[key], x = E[key], lr = LR[key], cls = ['pc'], txt = '', sub = '';
       if (p) { txt = planText(p); cls.push('p-' + p.code); if (p.code === 'w') cnt[j]++; }
@@ -1893,6 +1895,26 @@ function planPeopleDlg() {
     }
   };
 }
+function empDeptDlg(empId) {
+  var d = st.pv.data, e = d.employees.filter(function (x) { return x.id === empId; })[0], L = d.depts || [];
+  if (!e) return;
+  if (!L.length) { confirmDlg('Noch keine Abteilungen', 'Lege zuerst Abteilungen an, zum Beispiel Service, Buffet oder Küche. Danach kannst du sie hier zuweisen.', 'Abteilungen anlegen', deptsDlg); return; }
+  openDlg('<div class="stack"><h2>' + esc(e.name) + '</h2><p class="small muted">Abteilungen anhaken, zu denen die Person gehört. Mehrere sind möglich.</p>' +
+    '<div class="deptchecks">' + L.map(function (x) {
+      return '<label class="check"><input type="checkbox" value="' + x.id + '"' + (x.members.indexOf(empId) >= 0 ? ' checked' : '') + '> ' + esc(x.name) + '</label>';
+    }).join('') + '</div><p class="err" id="ed-err"></p>' +
+    '<div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" data-d="ok">Speichern</button></div></div>');
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('[data-d]'); if (!b) return;
+    if (b.getAttribute('data-d') === 'no') { closeDlg(); return; }
+    var ids = Array.prototype.map.call(dlg.querySelectorAll('.deptchecks input:checked'), function (i) { return i.value; });
+    b.disabled = true;
+    rpc('chef_plan_emp_depts', { p_emp: empId, p_depts: ids }).then(function (r) {
+      if (r && r.ok === false) { b.disabled = false; document.getElementById('ed-err').textContent = r.error; return; }
+      closeDlg(); toast('Gespeichert'); planStale(); loadPlan();
+    }).catch(function (x) { b.disabled = false; document.getElementById('ed-err').textContent = x.message; });
+  };
+}
 function setPlanDept(id) {
   var pv = pvInit(); pv.dept = id || '';
   try { localStorage.setItem('sl.planDept', pv.dept); } catch (e) { /* egal */ }
@@ -2006,7 +2028,7 @@ function tableImage(table, title) {
     var main = '', small = [];
     Array.prototype.forEach.call(el.childNodes, function (n) {
       if (n.nodeType === 3) main += n.textContent;
-      else if (n.nodeType === 1 && !n.classList.contains('info') && n.tagName !== 'BUTTON' && n.tagName !== 'svg') {
+      else if (n.nodeType === 1 && !n.classList.contains('info') && !n.classList.contains('noprint') && n.tagName !== 'BUTTON' && n.tagName !== 'svg') {
         if (n.tagName === 'SMALL') small.push(n.textContent.trim()); else main += n.textContent;
       }
     });
@@ -2322,7 +2344,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-pvn],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -2355,6 +2377,7 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-sick'))) { sickView(v); return; }
   if ((v = t.getAttribute('data-pc'))) { planCellDlg(v); return; }
   if ((v = t.getAttribute('data-pvd')) != null) { setPlanDept(v); return; }
+  if ((v = t.getAttribute('data-pvn'))) { empDeptDlg(v); return; }
   if ((v = t.getAttribute('data-tday'))) { if (st.team) { st.team.sel = v; render(); } return; }
   if ((v = t.getAttribute('data-lapprove'))) { decideLeave(v, true); return; }
   if ((v = t.getAttribute('data-lreject'))) { decideLeave(v, false); return; }
@@ -2404,7 +2427,7 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-devdel'))) { confirmDlg('Tablet entfernen?', 'Auf diesem Gerät erscheinen dann keine Namenskacheln mehr.', 'Entfernen', function () { act(rpc('chef_remove_device', { p_id: v }), 'Tablet entfernt'); }, true); return; }
 });
 app.addEventListener('keydown', function (ev) {
-  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button], td[role=button]')) { ev.preventDefault(); ev.target.click(); }
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button], td[role=button], th[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
 app.addEventListener('change', function (ev) {
   saveDraft(ev.target);
