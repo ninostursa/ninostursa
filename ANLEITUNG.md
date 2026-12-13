@@ -143,11 +143,53 @@ Jede Person schaltet es auf ihrem eigenen Gerät ein: Mitarbeiter unter **Menü 
 - Supabase → **Integrations → Cron** (bzw. **Database → Cron Jobs**): Der Auftrag `stundenliste-push` muss dort stehen und jede Minute laufen.
 - Am Handy: In den Einstellungen bei „Stundenliste“ müssen Mitteilungen erlaubt sein. Fokus/Nicht stören unterdrückt sie.
 
+## Dienstplan
+
+Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierplan: eine Zeile pro Mitarbeiter in eigener Farbe, Montag bis Sonntag, rechts die Spalte **GT** (übrige Guttage).
+
+- Zelle antippen und wählen: **X** (Dienst, optional mit Beginn und Notiz wie „SP“ oder „Buffet“), **FREI**, **U** (Urlaub), **GT** (Guttag/Zeitausgleich), **KS** (Krankenstand) oder leer. Mit **Speichern, nächster Tag ›** geht es gleich zum nächsten Tag.
+- **FREI, U, GT und KS** stehen sofort in der Stundenliste der Person. Die Person muss nichts tun.
+- Bei **X** ist der Beginn beim Eintragen schon ausgefüllt, die Person wählt nur noch das Ende. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan.
+- Was die Person tatsächlich eingetragen hat, steht klein unter jeder Zelle. Fehlt für einen vergangenen Dienst der Eintrag, steht dort „fehlt“. Echte Einträge überschreibt der Plan nie.
+- **Vorwoche übernehmen** kopiert X und FREI der Vorwoche in leere Zellen.
+- **Mitarbeiter benachrichtigen** schickt allen, deren Plan sich geändert hat, eine Push-Nachricht mit ihren nächsten Diensten.
+- **Mitarbeiter & Farben**: wer im Plan steht, Reihenfolge und Farbe.
+- **Drucken** druckt den Plan im Querformat.
+- Mitarbeiter sehen oben unter **Meine nächsten Dienste** die nächsten zwei Wochen.
+
+## Urlaubsanträge und Urlaubskalender
+
+- Mitarbeiter tippen auf **Urlaub beantragen** und wählen Urlaub oder Zeitausgleich und den Zeitraum. Die App zeigt sofort, wie viele Tage abgezogen werden und was übrig bleibt. Feiertage, laut Plan freie Tage und Tage über dem Wochen-Zyklus zählen nicht. Mehr als übrig ist, lässt sich nicht beantragen.
+- Chefs bekommen eine Push-Nachricht und entscheiden unter **Zu erledigen → Urlaubsanträge**. Genehmigt trägt die App die Tage als U oder GT in Plan und Stundenliste ein. Die Person bekommt die Entscheidung per Push.
+- Solange der Antrag offen ist, kann ihn die Person zurückziehen.
+- **Dienstplan → Urlaubskalender** zeigt pro Monat, wer wann weg ist. Beantragte Tage sind schraffiert.
+
+## Heute, Krankmeldung, Monatsbestätigung
+
+- **Zu erledigen → Heute**: wer heute laut Plan Dienst hat, wer schon eingetragen ist und wer fehlt.
+- **Krankmeldung:** Mitarbeiter fotografieren die Bestätigung mit **Krankmeldung schicken** (Foto wird verkleinert, PDF bis 3 MB). Nach dem Eintragen von Krankenstand fragt die App danach. Chefs bekommen eine Push-Nachricht und sehen das Bild unter **Zu erledigen** oder über die Büroklammer in der Stundenliste. Es sind Gesundheitsdaten: nach der Ablage in der Personalakte in der App löschen. In der Sicherung steht nur, dass es eine Krankmeldung gab, nicht das Bild.
+- **Monat bestätigen:** Ist ein Monat vorbei und gesperrt, bestätigt die Person unter der Liste, dass alles stimmt. Die App erinnert am 2. und 6. des Monats. Im Reiter **Monat** steht in der Spalte **Bestätigt**, wer bestätigt hat. Wird danach noch etwas geändert, steht dort „geändert“ und die Person muss neu bestätigen.
+
+## Excel für die Lohnverrechnung
+
+Reiter **Monat → Excel für die Lohnverrechnung** erstellt eine Excel-Datei mit drei Blättern:
+
+1. **Lohnverrechnung**: pro Person Arbeitstage und -stunden, davon Sonntag-, Feiertags- und Nachtstunden (22–6 Uhr), Krankenstand, Urlaub, Zeitausgleich, Ist, Soll, Differenz, Überstunden-Konto, Resturlaub, Guttage, offene Dienste und Monatsbestätigung, mit Summenzeile.
+2. **Einzelaufstellung**: jeder Tag jeder Person.
+3. **Kalender**: Monatsübersicht wie auf Papier.
+
+Die Datei per Mail an die Lohnverrechnung schicken. CSV gibt es weiterhin.
+
 ## Sicherung
 
-Im Chef-Bereich unter **Einstellungen → Sicherung herunterladen**, mindestens einmal im Monat. Die Datei an zwei Orten aufheben. Ist die letzte Sicherung älter als einen Monat, erinnert die App daran.
+Im Chef-Bereich unter **Einstellungen → Sicherung herunterladen**, mindestens einmal im Monat. Die Datei an zwei Orten aufheben.
+
+- Jeder Superadmin sieht unter **Einstellungen** und oben als gelben Hinweis, ob für den aktuellen Monat schon jemand gesichert hat, und wer wann.
+- Fehlt die Sicherung, bekommen alle Superadmins am 1., 8., 15., 22. und 29. eine Push-Nachricht, bis einer gesichert hat.
 
 ## Gut zu wissen
+
+- **Nach einem Update der App** mit neuen Funktionen den Inhalt von `supabase/schema.sql` noch einmal im Supabase **SQL Editor** ausführen (alles markieren, Run). Bestehende Daten bleiben erhalten.
 
 - Gratis-Projekte bei Supabase werden nach einer Woche ohne jeden Zugriff pausiert. Im normalen Betrieb passiert das nicht. Nach einem langen Betriebsurlaub im Supabase-Dashboard auf „Restore“ klicken.
 - Tippfehler bei der SV-Nummer beim Anlegen: unter **Mitarbeiter → SV-Nummer ändern** neu eintragen.

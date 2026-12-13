@@ -299,3 +299,111 @@ input[type=time]::-webkit-date-and-time-value { text-align: left; }
 .gstep p { margin: 2px 0 8px; }
 .gnum { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
 .gimg { display: block; width: 100%; max-width: 300px; height: auto; border-radius: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+
+/* Breiter für Dienstplan und Monatsübersicht am Computer */
+#app.wide { max-width: 1240px; }
+
+/* Mitarbeiter: nächste Dienste, Anträge, Bestätigung, Krankmeldung */
+.pstrip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.pday { flex: none; display: flex; flex-direction: column; gap: 2px; min-width: 112px; padding: 8px 12px; border-radius: 10px; background: var(--field); border-left: 4px solid var(--accent-2); }
+.pday small { font-size: .75rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.pday b { font-family: var(--display); font-size: 1rem; }
+.pday.p-u { background: var(--urlaub); border-left-color: var(--urlaub-ink); }
+.pday.p-za { background: var(--za); border-left-color: var(--za-ink); }
+.pday.p-ks { background: var(--ks); border-left-color: var(--ks-ink); }
+.empacts .btn { flex: 1 1 200px; }
+.lreq .chip { flex: none; }
+.leavemini { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.leavemini span { background: var(--field); border-radius: 10px; padding: 10px 12px; font-size: .85rem; color: var(--muted); display: flex; flex-direction: column; }
+.leavemini b { font-family: var(--display); font-size: 1.2rem; color: var(--ink); }
+.confirmbox { border-color: var(--accent-2); }
+.confirmbox.ok { background: var(--field); }
+.chip.plan { background: #eef1f8; color: #34405e; font-weight: 600; }
+.chip.plan.miss { background: var(--pending); color: var(--pending-ink); }
+.sheet td.f .chip.plan { white-space: normal; }
+.clip { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ks-ink); vertical-align: middle; margin-left: 4px; padding: 0; }
+.clip svg { width: 16px; height: 16px; }
+span.clip { border-color: transparent; background: transparent; }
+.filebtn { cursor: pointer; border-style: dashed; border-color: var(--accent-2); background: var(--field); }
+.skprev img { display: block; max-width: 100%; max-height: 260px; margin: 0 auto; border-radius: 8px; border: 1px solid var(--line); }
+.sickimg { display: block; width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); }
+.neg { color: var(--danger); }
+
+/* Chef: Heute */
+.today-list .chip { white-space: normal; }
+.chip.st-dienst { background: var(--field); color: var(--accent); }
+.chip.st-geplant { background: #eef1f8; color: #34405e; }
+.chip.st-geplant.late { background: var(--pending); color: var(--pending-ink); }
+.chip.st-fertig { background: var(--sunday); color: var(--muted); }
+.chip.st-ks { background: var(--ks); color: var(--ks-ink); }
+.chip.st-u { background: var(--urlaub); color: var(--urlaub-ink); }
+.chip.st-za { background: var(--za); color: var(--za-ink); }
+
+/* Dienstplan wie auf Papier: farbige Zeilen, kräftige Linien */
+.planbar { gap: 10px; }
+.tabs.sub { border-bottom: 0; }
+.tabs.sub .tab { min-height: 40px; }
+.planwrap { border: 2px solid var(--ink); border-radius: 6px; }
+table.plan { min-width: 760px; }
+table.plan th, table.plan td { border: 1px solid #555; }
+table.plan thead th { text-transform: none; letter-spacing: 0; font-family: var(--display); font-size: 1.02rem; font-weight: 700; color: var(--ink); text-align: center; padding: 6px 4px; background: var(--surface); border-bottom: 2px solid var(--ink); }
+table.plan thead th small { display: block; font-family: var(--body); font-size: .78rem; font-weight: 500; color: var(--muted); white-space: normal; }
+table.plan thead th.hol { background: var(--holiday); }
+table.plan thead th.today { box-shadow: inset 0 -4px 0 var(--brand-yellow); }
+table.plan .pn { text-transform: none; letter-spacing: 0; font-size: .95rem; font-weight: 600; color: var(--ink); text-align: left; white-space: nowrap; padding: 0 10px; min-width: 150px; }
+table.plan tbody tr { background: var(--pc, #fff); }
+table.plan tbody th.pn { background: var(--pc, #fff); position: sticky; left: 0; z-index: 1; }
+table.plan td.pc { text-align: center; font-weight: 600; font-size: .95rem; height: 48px; padding: 2px 4px; cursor: pointer; line-height: 1.15; min-width: 82px; }
+table.plan td.pc small { display: block; font-size: .7rem; font-weight: 500; color: #333; }
+table.plan td.pc:hover, table.plan td.pc:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+table.plan td.p-f { color: #333; letter-spacing: .02em; }
+table.plan td.p-u, table.plan td.p-za, table.plan td.p-ks { font-weight: 700; }
+table.plan td.p-ks { color: var(--ks-ink); }
+table.plan td.p-req { color: var(--urlaub-ink); font-style: italic; background-image: repeating-linear-gradient(45deg, rgba(36,69,127,.10) 0 6px, transparent 6px 12px); }
+table.plan td.miss small { color: var(--danger); font-weight: 700; }
+table.plan td.pre { background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.06) 0 4px, transparent 4px 8px); }
+table.plan td.pg, table.plan th.pg { text-align: center; width: 56px; font-weight: 700; background: var(--surface); }
+table.plan tfoot th, table.plan tfoot td { background: var(--surface); height: 40px; font-size: .85rem; text-align: center; }
+table.plan tfoot th.pn { text-align: left; }
+.pcseg { grid-template-columns: repeat(3, 1fr); }
+.pcseg span { display: flex; flex-direction: column; line-height: 1.1; padding: 6px 2px; }
+.pcseg span small { font-size: .72rem; font-weight: 500; opacity: .85; }
+.pplist { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow: auto; }
+.pprow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--pc); border: 1px solid var(--line); }
+.pprow .acts { display: flex; gap: 6px; align-items: center; }
+.pprow .btn.sm { min-height: 36px; min-width: 36px; padding: 0; }
+.swatch { width: 36px; height: 36px; border-radius: 8px; border: 2px solid var(--ink); background: var(--pc); }
+
+/* Urlaubskalender */
+table.cal { min-width: 700px; table-layout: fixed; }
+table.cal th, table.cal td { border: 1px solid var(--line); padding: 0; text-align: center; height: 34px; font-size: .78rem; }
+table.cal thead th { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--muted); }
+table.cal thead th small { display: block; color: var(--ink); font-size: .8rem; }
+table.cal .pn { width: 150px; text-align: left; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; color: var(--ink); font-size: .85rem; position: sticky; left: 0; background: var(--surface); z-index: 1; }
+table.cal .we { background: var(--sunday); }
+table.cal .hol { background: var(--holiday); }
+table.cal .today { box-shadow: inset 0 -3px 0 var(--brand-yellow); }
+table.cal td.c-u, .legend i.c-u { background: var(--urlaub); color: var(--urlaub-ink); font-weight: 700; }
+table.cal td.c-za, .legend i.c-za { background: var(--za); color: var(--za-ink); font-weight: 700; }
+table.cal td.c-ks, .legend i.c-ks { background: var(--ks); color: var(--ks-ink); font-weight: 700; }
+table.cal td.c-req, .legend i.c-req { background-image: repeating-linear-gradient(45deg, rgba(36,69,127,.18) 0 4px, transparent 4px 8px); color: var(--urlaub-ink); font-weight: 700; }
+table.cal tfoot td, table.cal tfoot th { font-weight: 700; height: 30px; }
+
+@media (max-width: 560px) {
+  .planbar { flex-direction: column; align-items: stretch; }
+  .planbar > .row { justify-content: space-between; }
+  table.plan .pn { min-width: 110px; font-size: .85rem; padding: 0 6px; white-space: normal; }
+  table.plan td.pc { min-width: 64px; font-size: .85rem; }
+  .leavemini { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  #app.wide { max-width: none; }
+  body.print-plan .tabs, body.print-cal .tabs { display: none; }
+  body.print-plan .planwrap, body.print-cal .planwrap { border: 2px solid #000; overflow: visible; }
+  body.print-plan table.plan { min-width: 0; }
+  table.plan tbody tr, table.plan tbody th.pn { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table.cal td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@page { margin: 12mm; }
+@page plan { size: A4 landscape; }
+@media print { body.print-plan .planwrap, body.print-cal .planwrap { page: plan; } }

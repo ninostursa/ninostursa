@@ -119,6 +119,8 @@ create unique index if not exists requests_one_pending on requests(employee_id, 
 
 alter table entries drop constraint if exists entries_kind_check;
 alter table entries add constraint entries_kind_check check (kind in ('w', 'f', 'ks', 'u', 'za'));
+-- true = vom Dienstplan übernommen (Frei, Urlaub, GT, Krankenstand); ein echter Eintrag setzt es wieder auf false
+alter table entries add column if not exists from_plan boolean not null default false;
 alter table requests drop constraint if exists requests_kind_check;
 alter table requests add constraint requests_kind_check check (kind in ('w', 'f', 'ks', 'u', 'za', 'del'));
 
@@ -422,12 +424,12 @@ begin
     end if;
     return;
   end if;
-  insert into entries(employee_id, work_date, kind, von, bis, pause_min, updated_at)
+  insert into entries(employee_id, work_date, kind, von, bis, pause_min, updated_at, from_plan)
   values (p_emp, p_date, p_kind,
           case when p_kind = 'w' then p_von end, case when p_kind = 'w' then p_bis end,
-          case when p_kind = 'w' then coalesce(p_pause, 0) else 0 end, now())
+          case when p_kind = 'w' then coalesce(p_pause, 0) else 0 end, now(), false)
   on conflict (employee_id, work_date) do update
-    set kind = excluded.kind, von = excluded.von, bis = excluded.bis, pause_min = excluded.pause_min, updated_at = now()
+    set kind = excluded.kind, von = excluded.von, bis = excluded.bis, pause_min = excluded.pause_min, updated_at = now(), from_plan = false
   returning * into n;
   insert into audit(employee_id, work_date, action, actor, old, new)
   values (p_emp, p_date, case when o is null then 'insert' else 'update' end, p_actor,
@@ -529,7 +531,17 @@ begin
     'entries', entries_json(me, least(week_start(f), vienna_today() - 1), greatest(week_end(t), vienna_today())),
     'requests', (select coalesce(jsonb_agg(request_json(r) order by r.created_at), '[]'::jsonb) from requests r
                   where r.employee_id = me and r.status <> 'cancelled'
-                    and (r.work_date between f and t or r.status = 'pending' or r.work_date >= vienna_today() - 1)));
+                    and (r.work_date between f and t or r.status = 'pending' or r.work_date >= vienna_today() - 1)),
+    -- Dienstplan: Monat (ganze Wochen) und die nächsten zwei Wochen
+    'plan', (select coalesce(jsonb_agg(jsonb_build_object('day', p.day, 'code', p.code, 'von', to_char(p.von, 'HH24:MI'), 'note', p.note) order by p.day), '[]'::jsonb)
+               from plan p where p.employee_id = me
+                and p.day between least(week_start(f), vienna_today() - 1) and greatest(week_end(t), vienna_today() + 13)),
+    'default_von', (select value->>'von' from settings where key = 'plan'),
+    'leave_requests', (select coalesce(jsonb_agg(leave_request_json(r) order by r.from_date), '[]'::jsonb) from leave_requests r
+                        where r.employee_id = me and r.status <> 'cancelled'
+                          and (r.status = 'pending' or r.to_date >= vienna_today() - 30 or (r.from_date <= t and r.to_date >= f))),
+    'confirm', confirm_json(me, f),
+    'sick_notes', sick_list(me, least(f, vienna_today() - 30), greatest(t, vienna_today() + 30)));
 end $$;
 
 create or replace function emp_save(p_token text, p_date date, p_kind text, p_von time, p_bis time, p_pause int)
@@ -659,7 +671,23 @@ begin
                  'role', role, 'me', user_id = auth.uid()) order by created_at), '[]'::jsonb) from chefs),
     'devices', (select coalesce(jsonb_agg(jsonb_build_object('id', left(token_hash, 12), 'name', name, 'created_at', created_at)
                  order by created_at), '[]'::jsonb) from devices),
-    'last_backup', (select value from settings where key = 'last_backup'));
+    'last_backup', (select value from settings where key = 'last_backup'),
+    'backups', (select coalesce(jsonb_agg(jsonb_build_object('at', at, 'by', by) order by at desc), '[]'::jsonb)
+                  from (select * from backup_log order by at desc limit 6) b),
+    'backup_month_done', backup_done_month(vienna_today()),
+    -- Heute: Plan und Einträge von gestern und heute (für „Wer ist heute da?“)
+    'today_plan', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', p.employee_id, 'day', p.day, 'code', p.code,
+                      'von', to_char(p.von, 'HH24:MI'), 'note', p.note)), '[]'::jsonb) from plan p where p.day = vienna_today()),
+    'today_entries', entries_json(null, vienna_today() - 1, vienna_today()),
+    'leave_pending', (select coalesce(jsonb_agg(leave_request_json(r) order by r.created_at), '[]'::jsonb) from leave_requests r where r.status = 'pending'),
+    'leave_recent', (select coalesce(jsonb_agg(j order by (j->>'decided_at') desc), '[]'::jsonb) from (
+                      select leave_request_json(r) j from leave_requests r where r.status in ('approved', 'rejected')
+                       order by r.decided_at desc limit 8) s),
+    'sick_new', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'employee_id', employee_id, 'day', day, 'mime', mime,
+                    'created_at', created_at) order by created_at), '[]'::jsonb) from sick_notes where seen_at is null),
+    'sick_notes', sick_list(null, week_start(f), week_end(t)),
+    'confirms', (select coalesce(jsonb_object_agg(e.id, confirm_json(e.id, f)), '{}'::jsonb) from employees e
+                  where exists (select 1 from month_confirm c where c.employee_id = e.id and c.ym = f)));
 end $$;
 
 create or replace function chef_save_entry(p_emp uuid, p_date date, p_kind text, p_von time, p_bis time, p_pause int)
@@ -904,8 +932,16 @@ begin
     'entries', (select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) from entries x),
     'requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from requests r),
     'audit', (select coalesce(jsonb_agg(to_jsonb(a)), '[]'::jsonb) from audit a));
+  res := res || jsonb_build_object(
+    'plan', (select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb) from plan p),
+    'leave_requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from leave_requests r),
+    'month_confirm', (select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from month_confirm c),
+    -- Krankmeldungen nur als Liste (die Dateien selbst bleiben in der Datenbank)
+    'sick_notes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'employee_id', employee_id, 'day', day, 'mime', mime,
+                    'created_at', created_at, 'bytes', octet_length(data))), '[]'::jsonb) from sick_notes));
   insert into settings(key, value) values ('last_backup', jsonb_build_object('at', now(), 'by', chef_actor()))
   on conflict (key) do update set value = excluded.value;
+  insert into backup_log(by) values (chef_actor());
   return res;
 end $$;
 
@@ -1046,6 +1082,7 @@ language plpgsql volatile security definer set search_path = public, extensions,
 declare e record; n int := 0; dd text := push_day(p_day);
 begin
   for e in select emp.id, x.kind, x.bis, x.work_date is not null as has_entry,
+                  (select p.code from plan p where p.employee_id = emp.id and p.day = p_day) as plan_code,
                   (select count(*) from entries y where y.employee_id = emp.id and y.kind <> 'f'
                       and y.work_date between week_start(p_day) and week_end(p_day)) as week_n,
                   cycle_days(emp.id, week_start(p_day)) as cyc,
@@ -1056,7 +1093,9 @@ begin
     if e.req then continue; end if;
     if e.kind = 'w' and e.bis is null then
       n := n + push_to_emp(e.id, 'Ende fehlt', 'Bei deinem Dienst am ' || dd || ' fehlt noch das Ende. Bitte bis heute 10:00 Uhr eintragen.', 'erinnerung');
-    elsif not e.has_entry and e.cyc is not null and e.week_n < e.cyc then
+    elsif not e.has_entry and e.plan_code = 'w' then
+      n := n + push_to_emp(e.id, 'Dienst nicht eingetragen', 'Laut Dienstplan hattest du am ' || dd || ' Dienst. Bitte bis heute 10:00 Uhr Beginn und Ende eintragen.', 'erinnerung');
+    elsif not e.has_entry and e.plan_code is null and e.cyc is not null and e.week_n < e.cyc then
       n := n + push_to_emp(e.id, 'Gestern nichts eingetragen', 'Falls du am ' || dd || ' gearbeitet hast: bitte bis heute 10:00 Uhr eintragen.', 'erinnerung');
     end if;
   end loop;
@@ -1073,6 +1112,7 @@ begin
   if h >= c.reminder_hour and h < 10 and c.last_reminder is distinct from td then
     update push_config set last_reminder = td where id = 1;
     perform push_reminders(td - 1);
+    perform push_daily(td);
   end if;
   delete from push_queue where created_at < now() - interval '7 days';
   if c.vapid_public is null or exists (select 1 from push_queue where sent_at is null and tries < 5
@@ -1197,6 +1237,453 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- ---------------------------------------------------------------- Dienstplan
+-- Der Chef plant pro Mitarbeiter und Tag: Dienst (X, mit Beginn und Notiz), Frei, Urlaub, Guttag/Zeitausgleich (GT) oder Krankenstand.
+-- Frei, Urlaub, GT und Krankenstand werden sofort als Eintrag übernommen (entries.from_plan). Ein geplanter Dienst nicht:
+-- den trägt der Mitarbeiter selbst ein, Beginn ist dann schon vorausgefüllt, er ergänzt nur das Ende.
+-- Echte Einträge (vom Mitarbeiter oder Chef) werden vom Plan nie überschrieben.
+alter table employees add column if not exists plan_color text;
+alter table employees add column if not exists plan_pos int;
+alter table employees add column if not exists in_plan boolean not null default true;
+alter table employees add column if not exists plan_changed_at timestamptz;
+alter table employees add column if not exists plan_notified_at timestamptz;
+do $$ begin
+  alter table employees add constraint employees_plan_color_check check (plan_color is null or plan_color ~ '^#[0-9a-fA-F]{6}$');
+exception when duplicate_object then null; end $$;
+
+create table if not exists plan (
+  employee_id uuid not null references employees(id) on delete cascade,
+  day         date not null,
+  code        text not null check (code in ('w', 'f', 'u', 'za', 'ks')),
+  von         time,
+  note        text check (length(note) <= 40),
+  updated_at  timestamptz not null default now(),
+  updated_by  text,
+  primary key (employee_id, day),
+  check (code = 'w' or (von is null and note is null))
+);
+create index if not exists plan_day on plan(day);
+
+-- Urlaubs- und Zeitausgleichsanträge (Zeitraum). Freigabe trägt die Tage in den Dienstplan und damit als Eintrag ein.
+create table if not exists leave_requests (
+  id            uuid primary key default gen_random_uuid(),
+  employee_id   uuid not null references employees(id) on delete cascade,
+  kind          text not null check (kind in ('u', 'za')),
+  from_date     date not null,
+  to_date       date not null,
+  note          text check (length(note) <= 300),
+  chk           jsonb,
+  status        text not null default 'pending' check (status in ('pending', 'approved', 'rejected', 'cancelled')),
+  created_at    timestamptz not null default now(),
+  decided_at    timestamptz,
+  decided_by    text,
+  decision_note text check (length(decision_note) <= 300),
+  check (to_date >= from_date and to_date - from_date <= 92)
+);
+create index if not exists leave_requests_emp on leave_requests(employee_id, from_date);
+
+-- Bestätigung der Monatsliste durch den Mitarbeiter
+create table if not exists month_confirm (
+  employee_id  uuid not null references employees(id) on delete cascade,
+  ym           date not null,             -- Monatserster
+  confirmed_at timestamptz not null default now(),
+  ist_min      int,
+  primary key (employee_id, ym)
+);
+
+-- Krankmeldungen (Foto oder PDF), direkt in der Datenbank
+create table if not exists sick_notes (
+  id          uuid primary key default gen_random_uuid(),
+  employee_id uuid not null references employees(id) on delete cascade,
+  day         date not null,
+  mime        text not null check (mime in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf')),
+  data        bytea not null check (octet_length(data) between 100 and 4000000),
+  created_at  timestamptz not null default now(),
+  seen_at     timestamptz,
+  seen_by     text
+);
+create index if not exists sick_notes_emp on sick_notes(employee_id, day);
+
+-- Wer wann gesichert hat
+create table if not exists backup_log (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  by text
+);
+
+alter table plan enable row level security;
+alter table leave_requests enable row level security;
+alter table month_confirm enable row level security;
+alter table sick_notes enable row level security;
+alter table backup_log enable row level security;
+revoke all on plan, leave_requests, month_confirm, sick_notes, backup_log from anon, authenticated;
+
+create or replace function plan_label(p plan) returns text language sql immutable as $$
+  select case p.code when 'w' then coalesce(to_char(p.von, 'HH24:MI'), 'Dienst') || coalesce(' ' || p.note, '')
+                     when 'f' then 'frei' when 'u' then 'Urlaub' when 'za' then 'Guttag' else 'Krankenstand' end
+$$;
+
+-- Nach einer Änderung im Plan: Frei/Urlaub/GT/Krankenstand als Eintrag übernehmen bzw. wieder entfernen.
+create or replace function plan_sync(p_emp uuid, p_day date, p_actor text) returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare p plan; x entries; has_x boolean;
+begin
+  select * into p from plan where employee_id = p_emp and day = p_day;
+  select * into x from entries where employee_id = p_emp and work_date = p_day;
+  has_x := found;
+  if has_x and not x.from_plan then return; end if;   -- echter Eintrag: Plan ändert nichts
+  if p.code is null or p.code = 'w' then
+    if has_x then perform write_entry(p_emp, p_day, 'del', null, null, 0, p_actor); end if;
+    return;
+  end if;
+  if has_x and x.kind = p.code then return; end if;
+  perform write_entry(p_emp, p_day, p.code, null, null, 0, p_actor);
+  update entries set from_plan = true where employee_id = p_emp and work_date = p_day;
+end $$;
+
+-- Eine Planzelle setzen (p_code null = leeren)
+create or replace function plan_put(p_emp uuid, p_day date, p_code text, p_von time, p_note text, p_actor text) returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  if p_code is null then
+    delete from plan where employee_id = p_emp and day = p_day;
+  else
+    insert into plan(employee_id, day, code, von, note, updated_at, updated_by)
+    values (p_emp, p_day, p_code, case when p_code = 'w' then p_von end,
+            case when p_code = 'w' then nullif(trim(coalesce(p_note, '')), '') end, now(), p_actor)
+    on conflict (employee_id, day) do update set code = excluded.code, von = excluded.von, note = excluded.note,
+      updated_at = now(), updated_by = excluded.updated_by;
+  end if;
+  if p_day >= vienna_today() then update employees set plan_changed_at = now() where id = p_emp; end if;
+  perform plan_sync(p_emp, p_day, p_actor);
+end $$;
+
+create or replace function chef_plan_set(p_emp uuid, p_day date, p_code text, p_von time, p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare j jsonb;
+begin
+  perform require_chef();
+  if p_code is not null and p_code not in ('w', 'f', 'u', 'za', 'ks') then return jsonb_build_object('ok', false, 'error', 'Unbekannte Art.'); end if;
+  if length(coalesce(p_note, '')) > 40 then return jsonb_build_object('ok', false, 'error', 'Die Notiz darf höchstens 40 Zeichen haben.'); end if;
+  if not exists (select 1 from employees where id = p_emp) then return jsonb_build_object('ok', false, 'error', 'Mitarbeiter nicht gefunden.'); end if;
+  perform plan_put(p_emp, p_day, p_code, p_von, p_note, chef_actor() || ' (Dienstplan)');
+  if p_code in ('u', 'za') then
+    j := leave_json(p_emp, p_day);
+    if (p_code = 'u' and (j->>'u_left')::numeric < -0.004) or (p_code = 'za' and (j->>'za_left')::numeric < -0.004) then
+      return jsonb_build_object('ok', true, 'warning', 'Gespeichert. Achtung: ' || case when p_code = 'u' then 'Urlaub' else 'Guttage' end || ' damit im Minus.');
+    end if;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Alles für Wochenplan und Urlaubskalender (höchstens 62 Tage)
+create or replace function chef_plan_range(p_from date, p_to date) returns jsonb
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  if p_to < p_from or p_to - p_from > 62 then raise exception 'Zeitraum ungültig' using errcode = 'P0001'; end if;
+  return jsonb_build_object('today', vienna_today(), 'from', p_from, 'to', p_to,
+    'default_von', (select value->>'von' from settings where key = 'plan'),
+    'employees', (select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'name', e.name, 'color', e.plan_color, 'pos', e.plan_pos,
+                     'in_plan', e.in_plan, 'entry_date', e.entry_date, 'leave', leave_json(e.id, vienna_today()),
+                     'changed', e.plan_changed_at > coalesce(e.plan_notified_at, '-infinity'))
+                   order by e.plan_pos nulls last, e.name), '[]'::jsonb) from employees e where e.active),
+    'plan', (select coalesce(jsonb_agg(jsonb_build_object('employee_id', employee_id, 'day', day, 'code', code,
+                 'von', to_char(von, 'HH24:MI'), 'note', note)), '[]'::jsonb) from plan where day between p_from and p_to),
+    'entries', entries_json(null, p_from, p_to),
+    'leave_requests', (select coalesce(jsonb_agg(leave_request_json(r) order by r.from_date), '[]'::jsonb) from leave_requests r
+                        where r.status in ('pending', 'approved') and r.from_date <= p_to and r.to_date >= p_from));
+end $$;
+
+-- Vorwoche übernehmen: Dienste und freie Tage der Woche davor, nur in leere Zellen
+create or replace function chef_plan_copy(p_week date) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare r record; n int := 0; mon date := week_start(p_week);
+begin
+  perform require_chef();
+  for r in select p.* from plan p join employees e on e.id = p.employee_id
+            where e.active and e.in_plan and p.day between mon - 7 and mon - 1 and p.code in ('w', 'f')
+              and not exists (select 1 from plan q where q.employee_id = p.employee_id and q.day = p.day + 7) loop
+    perform plan_put(r.employee_id, r.day + 7, r.code, r.von, r.note, chef_actor() || ' (Dienstplan)');
+    n := n + 1;
+  end loop;
+  return jsonb_build_object('ok', true, 'count', n);
+end $$;
+
+-- Wer im Plan erscheint, Farbe und Reihenfolge: {"items": [{"id": ..., "in_plan": true, "color": "#f5c99b", "pos": 1}, ...]}
+create or replace function chef_plan_people(p_items jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare i jsonb;
+begin
+  perform require_chef();
+  for i in select * from jsonb_array_elements(coalesce(p_items->'items', '[]'::jsonb)) loop
+    update employees set in_plan = coalesce((i->>'in_plan')::boolean, in_plan),
+           plan_color = case when i->>'color' ~ '^#[0-9a-fA-F]{6}$' then i->>'color' else plan_color end,
+           plan_pos = coalesce((i->>'pos')::int, plan_pos)
+     where id = (i->>'id')::uuid;
+  end loop;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Beginn, wenn im Plan nur „X“ ohne Uhrzeit steht (null = keiner)
+create or replace function chef_plan_default(p_von time) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  insert into settings(key, value) values ('plan', jsonb_build_object('von', to_char(p_von, 'HH24:MI')))
+  on conflict (key) do update set value = excluded.value;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- Mitarbeiter mit geändertem Plan per Push informieren (Übersicht der nächsten 14 Tage)
+create or replace function chef_plan_notify() returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare e record; n int := 0; m int := 0; body text; td date := vienna_today();
+begin
+  perform require_chef();
+  for e in select id from employees where active and plan_changed_at > coalesce(plan_notified_at, '-infinity') loop
+    select string_agg(push_day(p.day) || ' ' || plan_label(p), ' · ' order by p.day) into body
+      from plan p where p.employee_id = e.id and p.day between td and td + 13 and p.code in ('w', 'u', 'za');
+    m := m + push_to_emp(e.id, 'Dienstplan aktualisiert', coalesce('Deine nächsten Tage: ' || body, 'In den nächsten zwei Wochen ist für dich kein Dienst geplant.'), 'dienstplan');
+    update employees set plan_notified_at = now() where id = e.id;
+    n := n + 1;
+  end loop;
+  if m > 0 then perform push_kick(); end if;
+  return jsonb_build_object('ok', true, 'employees', n, 'messages', m);
+end $$;
+
+-- ---------------------------------------------------------------- Urlaubsanträge
+create or replace function leave_request_json(r leave_requests) returns jsonb language sql stable as $$
+  select jsonb_build_object('id', r.id, 'employee_id', r.employee_id, 'kind', r.kind, 'from', r.from_date, 'to', r.to_date,
+    'note', r.note, 'chk', r.chk, 'status', r.status, 'created_at', r.created_at, 'decided_at', r.decided_at,
+    'decided_by', r.decided_by, 'decision_note', r.decision_note)
+$$;
+
+-- Tage eines Zeitraums, die als Urlaub/GT eingetragen werden: ohne Feiertage, ohne laut Plan freie Tage, ohne schon gearbeitete Tage
+create or replace function leave_range_days(p_emp uuid, p_from date, p_to date) returns setof date
+language sql stable set search_path = public, pg_temp as $$
+  select g::date from generate_series(p_from, p_to, interval '1 day') g
+   where not is_holiday(g::date)
+     and not exists (select 1 from plan p where p.employee_id = p_emp and p.day = g::date and p.code = 'f')
+     and not exists (select 1 from entries x where x.employee_id = p_emp and x.work_date = g::date and not x.from_plan and x.kind in ('w', 'f'))
+$$;
+
+-- Was ein Antrag bewirken würde (ändert nichts): Tage, gezählte Tage, Rest danach
+create or replace function leave_range_check(p_emp uuid, p_kind text, p_from date, p_to date) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare j0 jsonb := leave_json(p_emp, p_to); j1 jsonb; n int; k text := case when p_kind = 'u' then 'u' else 'za' end;
+begin
+  select count(*) into n from leave_range_days(p_emp, p_from, p_to);
+  begin
+    insert into entries(employee_id, work_date, kind)
+    select p_emp, d, k from leave_range_days(p_emp, p_from, p_to) d
+    on conflict (employee_id, work_date) do update set kind = excluded.kind, von = null, bis = null, pause_min = 0;
+    j1 := leave_json(p_emp, p_to);
+    raise exception using errcode = 'LP001';
+  exception when sqlstate 'LP001' then null;
+  end;
+  return jsonb_build_object('days', n,
+    'counted', (j1->>(k || '_used'))::numeric - (j0->>(k || '_used'))::numeric,
+    'left_before', (j0->>(k || '_left'))::numeric, 'left_after', (j1->>(k || '_left'))::numeric);
+end $$;
+
+create or replace function leave_range_problem(p_emp uuid, p_kind text, p_from date, p_to date) returns text
+language plpgsql stable as $$
+begin
+  if p_kind not in ('u', 'za') then return 'Unbekannte Art.'; end if;
+  if p_from is null or p_to is null then return 'Bitte Beginn und Ende angeben.'; end if;
+  if p_to < p_from then return 'Das Ende liegt vor dem Beginn.'; end if;
+  if p_from < vienna_today() then return 'Beantragen geht nur für heute oder später. Für vergangene Tage bitte einen Nachtrag stellen.'; end if;
+  if p_to - p_from > 92 then return 'Höchstens drei Monate auf einmal.'; end if;
+  if p_from > vienna_today() + 550 then return 'Das liegt zu weit in der Zukunft.'; end if;
+  return null;
+end $$;
+
+create or replace function emp_leave_preview(p_token text, p_kind text, p_from date, p_to date) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); prob text := leave_range_problem(me, p_kind, p_from, p_to);
+begin
+  if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
+  return jsonb_build_object('ok', true) || leave_range_check(me, p_kind, p_from, p_to);
+end $$;
+
+create or replace function emp_leave_request(p_token text, p_kind text, p_from date, p_to date, p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); prob text := leave_range_problem(me, p_kind, p_from, p_to); chk jsonb;
+begin
+  if prob is not null then return jsonb_build_object('ok', false, 'error', prob); end if;
+  if exists (select 1 from leave_requests where employee_id = me and status in ('pending', 'approved')
+              and from_date <= p_to and to_date >= p_from) then
+    return jsonb_build_object('ok', false, 'error', 'Für diese Tage gibt es schon einen Antrag.'); end if;
+  chk := leave_range_check(me, p_kind, p_from, p_to);
+  if (chk->>'days')::int = 0 then
+    return jsonb_build_object('ok', false, 'error', 'In diesem Zeitraum gibt es keinen Arbeitstag (nur Feiertage oder laut Dienstplan frei).'); end if;
+  if (chk->>'left_after')::numeric < -0.004 then
+    return jsonb_build_object('ok', false, 'error', 'Nicht genug ' || case when p_kind = 'u' then 'Urlaub' else 'Guttage' end ||
+      ': Der Antrag zählt ' || fmt_days((chk->>'counted')::numeric) || ' Tage, übrig sind ' || fmt_days((chk->>'left_before')::numeric) || '. Bitte beim Chef melden.'); end if;
+  insert into leave_requests(employee_id, kind, from_date, to_date, note, chk)
+  values (me, p_kind, p_from, p_to, nullif(trim(coalesce(p_note, '')), ''), chk);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function emp_leave_cancel(p_token text, p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token);
+begin
+  update leave_requests set status = 'cancelled', decided_at = now(), decided_by = 'Mitarbeiter'
+   where id = p_id and employee_id = me and status = 'pending';
+  return jsonb_build_object('ok', found, 'error', case when not found then 'Nur offene Anträge können zurückgezogen werden. Bei genehmigtem Urlaub bitte den Chef fragen.' end);
+end $$;
+
+create or replace function chef_leave_decide(p_id uuid, p_approve boolean, p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare r leave_requests; d date; j jsonb; warn text; act text;
+begin
+  perform require_chef();
+  act := chef_actor();
+  select * into r from leave_requests where id = p_id and status = 'pending' for update;
+  if r.id is null then return jsonb_build_object('ok', false, 'error', 'Dieser Antrag ist schon erledigt.'); end if;
+  if p_approve then
+    for d in select * from leave_range_days(r.employee_id, r.from_date, r.to_date) loop
+      perform plan_put(r.employee_id, d, r.kind, null, null, act || ' (Urlaubsantrag)');
+    end loop;
+    j := leave_json(r.employee_id, r.to_date);
+    if (r.kind = 'u' and (j->>'u_left')::numeric < -0.004) or (r.kind = 'za' and (j->>'za_left')::numeric < -0.004) then
+      warn := 'Genehmigt. Achtung: ' || case when r.kind = 'u' then 'Urlaub' else 'Guttage' end || ' damit im Minus.';
+    end if;
+  end if;
+  update leave_requests set status = case when p_approve then 'approved' else 'rejected' end, decided_at = now(),
+         decided_by = act, decision_note = nullif(trim(coalesce(p_note, '')), '')
+   where id = p_id;
+  return jsonb_build_object('ok', true, 'warning', warn);
+end $$;
+
+create or replace function push_range(a date, b date) returns text language sql immutable as $$
+  select push_day(a) || case when b > a then ' – ' || push_day(b) else '' end
+$$;
+create or replace function push_on_leave() returns trigger
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare what text := case when new.kind = 'u' then 'Urlaub' else 'Zeitausgleich (Guttage)' end; n int := 0;
+begin
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    n := push_to_chefs('Urlaubsantrag', (select name from employees where id = new.employee_id) || ' | ' || push_range(new.from_date, new.to_date) ||
+      ' · ' || what || coalesce(' · „' || new.note || '“', ''), 'urlaub');
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status in ('approved', 'rejected') then
+    n := push_to_emp(new.employee_id, case when new.status = 'approved' then what || ' genehmigt' else what || ' abgelehnt' end,
+      push_range(new.from_date, new.to_date) || coalesce(' · „' || new.decision_note || '“', ''), 'urlaub');
+  end if;
+  if n > 0 then perform push_kick(); end if;
+  return null;
+end $$;
+drop trigger if exists push_on_leave on leave_requests;
+create trigger push_on_leave after insert or update of status on leave_requests for each row execute function push_on_leave();
+
+-- ---------------------------------------------------------------- Monatsbestätigung
+create or replace function confirm_json(p_emp uuid, p_ym date) returns jsonb
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select jsonb_build_object('at', c.confirmed_at, 'ist_min', c.ist_min,
+    'changed', exists (select 1 from audit a where a.employee_id = p_emp and a.at > c.confirmed_at
+                        and a.work_date between p_ym and (p_ym + interval '1 month - 1 day')::date))
+    from month_confirm c where c.employee_id = p_emp and c.ym = p_ym
+$$;
+
+create or replace function emp_confirm_month(p_token text, p_year int, p_month int) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); f date := make_date(p_year, p_month, 1); t date;
+begin
+  t := (f + interval '1 month - 1 day')::date;
+  if t >= vienna_today() or is_editable(t) then
+    return jsonb_build_object('ok', false, 'error', 'Bestätigen geht erst, wenn der Monat vorbei ist (ab dem 1. um 10 Uhr).'); end if;
+  if exists (select 1 from entries where employee_id = me and work_date between f and t and kind = 'w' and bis is null) then
+    return jsonb_build_object('ok', false, 'error', 'Bei mindestens einem Dienst fehlt noch das Ende. Bitte zuerst einen Nachtrag stellen.'); end if;
+  if exists (select 1 from requests where employee_id = me and work_date between f and t and status = 'pending') then
+    return jsonb_build_object('ok', false, 'error', 'Es warten noch Nachträge auf den Chef. Bitte danach bestätigen.'); end if;
+  insert into month_confirm(employee_id, ym, confirmed_at, ist_min) values (me, f, now(), ist_minutes(me, f, t))
+  on conflict (employee_id, ym) do update set confirmed_at = now(), ist_min = excluded.ist_min;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------------------------------------------------------------- Krankmeldungen
+create or replace function emp_sick_note_add(p_token text, p_day date, p_mime text, p_data text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); b bytea; nid uuid; n int;
+begin
+  if p_day is null or p_day < vienna_today() - 120 or p_day > vienna_today() + 30 then
+    return jsonb_build_object('ok', false, 'error', 'Bitte ein Datum aus den letzten vier Monaten wählen.'); end if;
+  if p_mime not in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf') then
+    return jsonb_build_object('ok', false, 'error', 'Bitte ein Foto oder eine PDF-Datei schicken.'); end if;
+  begin b := decode(p_data, 'base64'); exception when others then b := null; end;
+  if b is null or octet_length(b) < 100 then return jsonb_build_object('ok', false, 'error', 'Die Datei ist leer oder beschädigt.'); end if;
+  if octet_length(b) > 4000000 then return jsonb_build_object('ok', false, 'error', 'Die Datei ist zu groß (höchstens 4 MB).'); end if;
+  if (select count(*) from sick_notes where employee_id = me and created_at > now() - interval '1 day') >= 10 then
+    return jsonb_build_object('ok', false, 'error', 'Heute wurden schon 10 Dateien geschickt. Bitte beim Chef melden.'); end if;
+  insert into sick_notes(employee_id, day, mime, data) values (me, p_day, p_mime, b) returning id into nid;
+  n := push_to_chefs('Krankmeldung', (select name from employees where id = me) || ' | ' || push_day(p_day), 'krank-' || nid);
+  if n > 0 then perform push_kick(); end if;
+  return jsonb_build_object('ok', true, 'id', nid);
+end $$;
+
+create or replace function emp_sick_note_delete(p_token text, p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token);
+begin
+  delete from sick_notes where id = p_id and employee_id = me and seen_at is null;
+  return jsonb_build_object('ok', found, 'error', case when not found then 'Der Chef hat sie schon angesehen. Bitte beim Chef melden.' end);
+end $$;
+
+create or replace function chef_sick_note(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare s sick_notes;
+begin
+  perform require_chef();
+  update sick_notes set seen_at = coalesce(seen_at, now()), seen_by = coalesce(seen_by, chef_actor()) where id = p_id returning * into s;
+  if s.id is null then return jsonb_build_object('ok', false, 'error', 'Nicht gefunden.'); end if;
+  return jsonb_build_object('ok', true, 'mime', s.mime, 'data', encode(s.data, 'base64'), 'day', s.day,
+    'employee', (select name from employees where id = s.employee_id), 'created_at', s.created_at);
+end $$;
+
+create or replace function chef_sick_note_delete(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+begin
+  perform require_chef();
+  delete from sick_notes where id = p_id;
+  return jsonb_build_object('ok', found);
+end $$;
+
+create or replace function sick_list(p_emp uuid, p_from date, p_to date) returns jsonb
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'employee_id', employee_id, 'day', day, 'mime', mime,
+           'created_at', created_at, 'seen', seen_at is not null) order by day, created_at), '[]'::jsonb)
+    from sick_notes where (p_emp is null or employee_id = p_emp) and day between p_from and p_to
+$$;
+
+-- ---------------------------------------------------------------- Tägliche Erinnerungen (Sicherung, Monatsbestätigung)
+create or replace function backup_done_month(td date) returns boolean
+language sql stable security definer set search_path = public, extensions, pg_temp as $$
+  select exists (select 1 from backup_log where (at at time zone 'Europe/Vienna')::date >= date_trunc('month', td)::date)
+      or coalesce(((select (value->>'at')::timestamptz from settings where key = 'last_backup') at time zone 'Europe/Vienna')::date
+                  >= date_trunc('month', td)::date, false)
+$$;
+
+create or replace function push_daily(td date) returns void
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare e record; pm date := (date_trunc('month', td) - interval '1 month')::date;
+        mn text[] := array['Jänner','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+begin
+  -- Sicherung: im laufenden Monat noch keine -> am 1., 8., 15., 22. und 29. an alle Superadmins
+  if extract(day from td)::int in (1, 8, 15, 22, 29) and not backup_done_month(td) then
+    perform push_to_chefs('Sicherung fällig', 'Für ' || mn[extract(month from td)::int] || ' gibt es noch keine Sicherung. Bitte in der App unter Einstellungen → „Sicherung herunterladen“.', 'sicherung', true);
+  end if;
+  -- Monat bestätigen: am 2. und 6. an alle, die im Vormonat Einträge haben und noch nicht bestätigt haben
+  if extract(day from td)::int in (2, 6) then
+    for e in select emp.id from employees emp where emp.active
+               and exists (select 1 from entries x where x.employee_id = emp.id and x.work_date >= pm and x.work_date < pm + interval '1 month')
+               and not exists (select 1 from month_confirm c where c.employee_id = emp.id and c.ym = pm) loop
+      perform push_to_emp(e.id, 'Stunden bestätigen', 'Bitte deine Stunden für ' || mn[extract(month from pm)::int] || ' kontrollieren und unten in der Monatsliste bestätigen.', 'bestaetigen');
+    end loop;
+  end if;
+end $$;
+
 -- ---------------------------------------------------------------- Rechte
 
 revoke execute on all functions in schema public from public, anon, authenticated;
@@ -1204,7 +1691,9 @@ grant execute on function
   device_employees(text), emp_login(text, text, text), emp_logout(text), emp_month(text, int, int),
   emp_save(text, date, text, time, time, int), emp_request(text, date, text, time, time, int, text),
   emp_cancel_request(text, uuid),
-  push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text)
+  push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text),
+  emp_leave_preview(text, text, date, date), emp_leave_request(text, text, date, date, text), emp_leave_cancel(text, uuid),
+  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text), emp_sick_note_delete(text, uuid)
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
@@ -1213,7 +1702,10 @@ grant execute on function
   chef_leave_adjust(uuid, text, numeric, text), chef_leave(uuid),
   chef_set_pin(uuid, text), chef_unlock(uuid), chef_register_device(text), chef_remove_device(text), chef_set_chef(uuid, boolean), chef_set_role(uuid, text),
   chef_history(uuid, date), chef_backup(),
-  chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int)
+  chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
+  chef_plan_set(uuid, date, text, time, text), chef_plan_range(date, date), chef_plan_copy(date), chef_plan_people(jsonb),
+  chef_plan_default(time), chef_plan_notify(), chef_leave_decide(uuid, boolean, text),
+  chef_sick_note(uuid), chef_sick_note_delete(uuid)
 to authenticated;
 -- nur für die Edge Function „push“
 do $$ begin

@@ -256,7 +256,7 @@ function confirmDlg(title, text, okLabel, cb, danger) {
 
 /* Formular für einen Tag. opts: { date, entry, mode: 'emp' | 'request' | 'chef', request, history(fn) } */
 function dayDlg(opts) {
-  var e = opts.entry, req = opts.request, base = (opts.mode === 'request' && req && req.status === 'pending') ? req : e;
+  var e = opts.entry, req = opts.request, base = (opts.mode === 'request' && req && req.status === 'pending') ? req : e || opts.prefill;
   var t = base ? (base.kind === 'del' ? 'w' : base.kind) : 'w';
   var H = holidays(parts(opts.date)[0])[opts.date];
   var head = '<div class="stack" style="gap:6px"><h2>' + esc(fmtDayLong(opts.date)) + '</h2>' +
@@ -270,6 +270,7 @@ function dayDlg(opts) {
   } else if (opts.mode === 'emp' && opts.until) {
     info = '<p class="small muted">Änderbar bis ' + esc(fmtDeadline.format(new Date(opts.until))) + ' Uhr.</p>';
   }
+  if (opts.planInfo) info += '<p class="small"><span class="chip plan">' + esc(opts.planInfo) + '</span>' + (opts.prefill && !e ? ' Beginn ist ausgefüllt, bitte nur noch das Ende wählen.' : '') + '</p>';
   var kinds = ['w', 'f', 'ks', 'u', 'za'];
   openDlg('<form id="dayform" class="stack" novalidate>' + head + info +
     '<p class="lbl">Art des Tages' + infoI('art') + '</p><div class="seg" role="radiogroup" aria-label="Art des Tages">' + kinds.map(function (c) {
@@ -447,6 +448,7 @@ function render() {
   else if (v === 'chef') h = viewChef();
   var hadSearch = document.activeElement && document.activeElement.id === 'search';
   app.innerHTML = h;
+  app.classList.toggle('wide', v === 'chef' && !st.sheetEmp && (st.tab === 'plan' || st.tab === 'month'));
   restoreDrafts();
   if (v === 'chef' && st.tab === 'settings') { fillPushBox(document.getElementById('pushbox')); fillPushInfo(document.getElementById('pushinfo')); }
   var s = document.getElementById('search'); if (s && hadSearch) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
@@ -535,8 +537,8 @@ var LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-label="gesperrt"><pat
 /* ================================================================ Hilfe
    Ein Text pro Feld. Erscheint beim grauen i-Symbol (Maus darüber oder antippen) und gesammelt auf der Hilfe-Seite. */
 var HELP_GROUPS = [
-  ['anm', 'Anmeldung', false], ['tag', 'Einen Tag eintragen', false], ['abr', 'Monatsabrechnung und Konten', false],
-  ['todo', 'Chef: Zu erledigen', true], ['mon', 'Chef: Monatsübersicht', true], ['ma', 'Chef: Mitarbeiter anlegen und bearbeiten', true],
+  ['anm', 'Anmeldung', false], ['tag', 'Einen Tag eintragen', false], ['url', 'Dienstplan, Urlaub, Krankmeldung, Bestätigen', false], ['abr', 'Monatsabrechnung und Konten', false],
+  ['todo', 'Chef: Zu erledigen', true], ['plan', 'Chef: Dienstplan und Urlaubskalender', true], ['mon', 'Chef: Monatsübersicht', true], ['ma', 'Chef: Mitarbeiter anlegen und bearbeiten', true],
   ['kto', 'Chef: Urlaub, Zeitausgleich und Überstunden buchen', true], ['set', 'Chef: Einstellungen', true]
 ];
 var HELP = {
@@ -549,6 +551,10 @@ var HELP = {
   tagessumme: ['tag', 'Stunden (Tagessumme)', 'Dienstzeit von „von“ bis „bis“ minus Pause. Bei Krankenstand, Urlaub und Zeitausgleich die gutgeschriebenen Stunden, „–“ wenn der Tag nicht zählt.'],
   sperre: ['tag', 'Sperre um 10 Uhr', 'Jeder Tag kann bis zum Folgetag 10:00 Uhr eingetragen und geändert werden. Danach ist er gesperrt. Dann tippst du ihn an und schickst einen Nachtrag an den Chef.'],
   nachtrag: ['tag', 'Nachtrag und Begründung', 'Für gesperrte Tage. Der Chef sieht deine Angaben und die Begründung und gibt sie frei oder lehnt ab. Erst nach der Freigabe zählt der Tag.'],
+  e_plan: ['url', 'Meine nächsten Dienste', 'Was der Chef für die nächsten zwei Wochen im Dienstplan eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
+  e_leave: ['url', 'Urlaub beantragen', 'Ersten und letzten Tag wählen. Die App zeigt, wie viele Tage zählen und was danach übrig bleibt. Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht. Der Chef bekommt den Antrag. Genehmigt er ihn, steht der Urlaub in deiner Liste. Offene Anträge kannst du zurückziehen.'],
+  sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Am besten den ersten Krankenstandstag wählen. Den Krankenstand selbst trägst du wie gewohnt bei den Tagen ein. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen.'],
+  confirm: ['url', 'Monat bestätigen', 'Wenn ein Monat vorbei ist, kontrollierst du deine Liste und bestätigst sie mit einem Tipp. Das ist deine Bestätigung der Arbeitszeitaufzeichnung. Ändert sich danach noch etwas, bittet dich die App, nochmal zu bestätigen. Am 2. und 6. des Monats kommt eine Erinnerung.'],
   gearbeitet: ['abr', 'Gearbeitet', 'Anzahl der Tage mit Dienst und die Summe der Dienststunden in diesem Monat. Dienste ohne Ende sind noch nicht dabei.'],
   feiertage: ['abr', 'An Feiertagen gearbeitet', 'Nur gesetzliche Feiertage, an denen ein Dienst eingetragen ist, mit deren Stunden. Feiertage sind in der Liste gelb.'],
   guttag: ['abr', 'Guttag für Feiertagsarbeit', 'Wer an einem Feiertag arbeitet, bekommt einen Tag Zeitausgleich, aber nur, wenn in dieser Woche (Mo–So) trotzdem alle Tage laut Zyklus geleistet wurden. Beispiel 3 Tage pro Woche: 3 Tage gearbeitet, einer davon am Feiertag = 1 Guttag. Nur 2 Tage gearbeitet = der Guttag ist schon verbraucht. Krankenstand, Urlaub und Zeitausgleich in dieser Woche zählen als geleistete Tage.'],
@@ -566,8 +572,18 @@ var HELP = {
   t_offen: ['todo', 'Dienste ohne Ende', 'Dienste, bei denen nur der Beginn eingetragen ist und der Tag schon gesperrt ist. Mit „Ende eintragen“ ergänzt der Chef die Uhrzeit.'],
   t_gesperrt: ['todo', 'Gesperrte Konten', 'Nach zu vielen falschen PINs ist das Konto gesperrt. „Sperre aufheben“ gibt es wieder frei.'],
   t_chefs: ['todo', 'Neue Chef-Konten', 'Neu angelegte Chef-Konten warten auf Freigabe durch einen Superadmin, bevor sie etwas sehen.'],
+  t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
+  t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
+  t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer.'],
+  p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
+  p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
+  p_default: ['plan', 'Standard-Beginn', 'Gilt für alle „X“ ohne eigene Uhrzeit. Leer lassen, wenn es keinen festen Beginn gibt, dann trägt die Person den Beginn selbst ein.'],
+  p_plan: ['plan', 'Wochenplan', 'Zelle antippen: X = Dienst (mit Beginn und Notiz, z. B. Buffet), FREI, U = Urlaub, GT = Guttag, KS = Krankenstand. FREI, U, GT und KS stehen sofort in der Stundenliste der Person. „Vorwoche übernehmen“ kopiert Dienste und freie Tage in leere Felder. „Mitarbeiter benachrichtigen“ schickt allen mit Änderungen eine Push-Nachricht mit ihren nächsten Diensten.'],
+  p_cal: ['plan', 'Urlaubskalender', 'Ein Monat auf einen Blick: wer wann Urlaub, Guttag oder Krankenstand hat, dazu beantragter Urlaub mit „?“. Unten steht, wie viele an jedem Tag fehlen.'],
   m_arbeitstage: ['mon', 'Arbeitstage', 'Tage mit abgeschlossenem Dienst in diesem Monat.'],
   m_stunden: ['mon', 'Arbeitsstunden', 'Summe der gearbeiteten Stunden ohne Krankenstand, Urlaub und Zeitausgleich.'],
+  m_best: ['mon', 'Bestätigt', 'Ob die Person die Liste dieses Monats bestätigt hat. „geändert“ heißt: nach der Bestätigung wurde noch etwas geändert.'],
+  export: ['mon', 'Excel für die Lohnverrechnung', 'Blatt „Lohnverrechnung“: eine Zeile pro Person mit Arbeitstagen und -stunden, Sonntags-, Feiertags- und Nachtstunden (22–6 Uhr), Krankenstand, Urlaub, Zeitausgleich, Ist, Soll, Differenz, Konten und Bestätigung. „Einzelaufstellung“: jeder Eintrag. „Kalender“: Stunden pro Tag. Stunden sind Dezimalzahlen (7,50 = 7 h 30 min).'],
   m_letzter: ['mon', 'Letzter Eintrag', 'Der letzte Tag, für den die Person etwas eingetragen hat. Hilft, vergessene Einträge zu sehen.'],
   name: ['ma', 'Vor- und Nachname', 'So erscheint die Person in Listen, auf dem Tablet und in der Excel-Datei.'],
   username_new: ['ma', 'Benutzername', 'Wird aus dem Namen vorgeschlagen und kann geändert werden. Nur Kleinbuchstaben, Ziffern, Punkt, Minus und _. Später nicht mehr änderbar.'],
@@ -585,8 +601,8 @@ var HELP = {
   b_art: ['kto', 'Was wird gebucht', 'Zeitausgleich und Urlaub in Tagen, Überstunden in Stunden. Damit lassen sich Guttage vergeben, Konten korrigieren oder Überstunden übertragen, auszahlen oder in Zeitausgleich umwandeln.'],
   b_menge: ['kto', 'Tage bzw. Stunden', 'Positiv schreibt gut, negativ zieht ab. Beispiel Umwandlung: −8 Überstunden und +1 Zeitausgleich.'],
   b_notiz: ['kto', 'Notiz', 'Wofür die Buchung ist, z. B. „Überstunden Lese“ oder „ausbezahlt mit Novemberlohn“. Steht dauerhaft bei der Buchung, mit Name und Uhrzeit.'],
-  sicherung: ['set', 'Sicherung', 'Lädt alle Daten als Datei herunter. Mindestens einmal im Monat machen und an zwei Orten aufheben.'],
-  push: ['set', 'Benachrichtigungen', 'Nachrichten aufs Handy, auch wenn die App zu ist. Mitarbeiter: Entscheidung über ihren Nachtrag und am Morgen eine Erinnerung, wenn für gestern ein Dienst ohne Ende oder gar nichts eingetragen ist (nur wenn die Woche laut Arbeitszyklus noch nicht voll ist). Chefs: jeder neue Nachtrag, Superadmins zusätzlich neue Chef-Konten. Einschalten muss es jede Person auf ihrem eigenen Gerät: Mitarbeiter unter „Menü“, Chefs hier. Am iPhone nur, wenn die App auf dem Home-Bildschirm liegt.'],
+  sicherung: ['set', 'Sicherung', 'Lädt alle Daten als Datei herunter. Mindestens einmal im Monat machen und an zwei Orten aufheben. Solange im laufenden Monat keine Sicherung gemacht wurde, sehen Superadmins einen Hinweis und bekommen am 1., 8., 15., 22. und 29. eine Erinnerung. Krankmeldungen sind nur als Liste dabei, die Fotos bleiben in der Datenbank.'],
+  push: ['set', 'Benachrichtigungen', 'Nachrichten aufs Handy, auch wenn die App zu ist. Mitarbeiter: Entscheidung über ihren Nachtrag und am Morgen eine Erinnerung, wenn für gestern ein Dienst ohne Ende oder gar nichts eingetragen ist (nur wenn die Woche laut Arbeitszyklus noch nicht voll ist). Außerdem: Urlaub genehmigt oder abgelehnt, neuer Dienstplan (wenn der Chef „Mitarbeiter benachrichtigen“ tippt) und am Monatsanfang die Bitte, den Vormonat zu bestätigen. Chefs: jeder neue Nachtrag, Urlaubsantrag und jede Krankmeldung, Superadmins zusätzlich neue Chef-Konten und die Erinnerung an die monatliche Sicherung. Einschalten muss es jede Person auf ihrem eigenen Gerät: Mitarbeiter unter „Menü“, Chefs hier. Am iPhone nur, wenn die App auf dem Home-Bildschirm liegt.'],
   push_hour: ['set', 'Uhrzeit der Erinnerung', 'Um diese Uhrzeit bekommen Mitarbeiter eine Erinnerung für den Vortag, falls dort etwas fehlt. Bis 10 Uhr können sie es noch selbst eintragen, danach nur mehr als Nachtrag.'],
   tablets: ['set', 'Betriebs-Tablets', 'Ein Gerät, auf dem alle Namen als Kacheln erscheinen. Mitarbeiter werden dort nach 90 Sekunden ohne Eingabe abgemeldet, Chefs nach 5 Minuten.'],
   chefs: ['set', 'Chefs', 'Chefs dürfen alles außer andere Chefs verwalten. Superadmins können zusätzlich Chefs freischalten, entfernen und zum Superadmin machen.']
@@ -635,8 +651,8 @@ function helpHtml(chef) {
 }
 
 /* Monatstabelle. mode 'emp' (Sperre gilt) oder 'chef' (alles änderbar) */
-function sheetTable(entries, requests, mode, today, editable, c) {
-  var E = mapBy(entries), R = reqByDate(requests), H = holidays(st.y), ed = mapBy(editable || []);
+function sheetTable(entries, requests, mode, today, editable, c, extra) {
+  var E = mapBy(entries), R = reqByDate(requests), H = holidays(st.y), ed = mapBy(editable || []), PL = extra && extra.plan || {}, SK = extra && extra.sick || {};
   var h = '<div class="tablewrap"><table class="sheet"><thead><tr><th>Tag</th><th>von</th><th>bis</th><th class="num">Pause</th><th class="num">Std.' + infoI('tagessumme') + '</th><th class="st noprint"><span class="printonly"></span></th></tr></thead><tbody>';
   for (var d = 1; d <= daysIn(st.y, st.m); d++) {
     var k = ymd(st.y, st.m, d), wd = dateObj(k).getDay(), x = E[k], r = R[k], cls = [];
@@ -648,6 +664,7 @@ function sheetTable(entries, requests, mode, today, editable, c) {
     h += '<tr class="' + cls.join(' ') + '"' + (tap ? ' data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. öffnen"' : '') + '>' +
       '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
     if (!x && c.autoFree[k]) h += '<td class="f" colspan="3"><span class="chip f auto" title="Woche laut Arbeitszyklus voll, darum automatisch frei">Frei</span></td><td class="num sum"></td>';
+    else if (!x && PL[k]) h += '<td class="f" colspan="3"><span class="chip plan' + (PL[k].code === 'w' && k < today ? ' miss' : '') + '" title="Dienstplan">Plan: ' + esc(planText(PL[k], true)) + '</span></td><td class="num sum"></td>';
     else if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
     else if (x.kind === 'w') {
       var mins = minutesOf(x);
@@ -661,6 +678,7 @@ function sheetTable(entries, requests, mode, today, editable, c) {
     if (r && r.status === 'pending') stc = '<span class="chip pending">Nachtrag offen</span>';
     else if (r && r.status === 'rejected' && mode === 'emp') stc = '<span class="chip bad">abgelehnt</span>';
     else if (mode === 'emp' && !future && !isEd) stc = LOCK_SVG;
+    if (SK[k]) stc += SK[k].map(function (n) { return mode === 'chef' ? '<button class="clip" data-sick="' + n.id + '" title="Krankmeldung ansehen" aria-label="Krankmeldung ansehen">' + CLIP_SVG + '</button>' : '<span class="clip" title="Krankmeldung geschickt">' + CLIP_SVG + '</span>'; }).join('');
     h += '<td class="st noprint">' + stc + '</td></tr>';
   }
   h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KS' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') +
@@ -674,37 +692,229 @@ function viewEmp() {
     (tablet ? '<button class="btn primary" data-act="emp-logout">Fertig</button>' : '<button class="btn sm" data-act="emp-menu" aria-label="Menü">Menü</button>') + '</div></header>';
   if (!d) return h + spinner();
   // Karten für die Tage, die gerade offen sind
-  var E = mapBy(d.entries);
+  var E = mapBy(d.entries), P = mapBy(d.plan || [], 'day');
   if (d.editable.length && st.y === parts(d.today)[0] && st.m === parts(d.today)[1]) {
     h += '<div class="today-cards">' + d.editable.slice().reverse().map(function (x) {
-      var e = E[x.date];
+      var e = E[x.date], p = P[x.date];
       return '<button class="tcard" data-day="' + x.date + '"><span class="lab">' + (x.date === d.today ? 'Heute' : 'Gestern') + ' · ' + esc(fmtDay(x.date)) + '</span>' +
-        '<span class="val">' + (e ? esc(entryText(e)) : 'Noch nichts eingetragen') + '</span>' +
+        '<span class="val">' + (e ? esc(entryText(e)) : p && p.code === 'w' ? 'Laut Plan: ' + esc(planText(p, true)) + ' · antippen' : 'Noch nichts eingetragen') + '</span>' +
         '<span class="sub">Änderbar bis ' + esc(fmtDeadline.format(new Date(x.until))) + ' Uhr</span></button>';
     }).join('') + '</div>';
   }
   var pend = (d.requests || []).filter(function (r) { return r.status === 'pending'; }).length;
   if (pend) h += '<div class="notice"><span>' + pend + (pend === 1 ? ' Nachtrag wartet' : ' Nachträge warten') + ' auf die Freigabe vom Chef.</span></div>';
+  h += empExtrasHtml(d);
   h += '<div class="row between">' + monthNav() + '</div>';
-  h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable, calcMonth(d.entries, d, st.y, st.m));
+  var cm = calcMonth(d.entries, d, st.y, st.m), SK = {};
+  (d.sick_notes || []).forEach(function (x) { (SK[x.day] = SK[x.day] || []).push(x); });
+  h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable, cm, { plan: P, sick: SK });
+  h += confirmPanel(d, cm);
   h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)' + infoI('sperre') + '</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KS/Urlaub/ZA: gutgeschriebene Stunden, „–“ = zählt nicht</span></div>';
   return h;
 }
 
 function empDay(date) {
-  var d = st.month, E = mapBy(d.entries), R = reqByDate(d.requests), ed = mapBy(d.editable);
-  var tok = st.emp.token;
+  var d = st.month, E = mapBy(d.entries), R = reqByDate(d.requests), ed = mapBy(d.editable), P = mapBy(d.plan || [], 'day');
+  var tok = st.emp.token, p = P[date], lastKind = null;
   if (date > d.today) { toast('Dieser Tag liegt in der Zukunft.'); return; }
+  // laut Dienstplan: Dienst mit Beginn vorausfüllen, dann fehlt nur noch das Ende
+  var pre = !E[date] && p && p.code === 'w' ? { kind: 'w', von: p.von || d.default_von || '', bis: null, pause: 0 } : null;
+  var pinfo = p ? 'Laut Dienstplan: ' + planText(p, true) : '';
+  var hasSick = (d.sick_notes || []).some(function (x) { return x.day === date; });
+  function after() {
+    loadEmpMonth();
+    if (lastKind === 'ks' && !hasSick && !st.emp.tablet) setTimeout(function () {
+      confirmDlg('Krankmeldung schicken?', 'Hast du schon eine Krankmeldung? Du kannst sie gleich als Foto an den Chef schicken.', 'Foto schicken', function () { sickDlg(date); });
+    }, 400);
+  }
   if (ed[date]) {
-    dayDlg({ date: date, entry: E[date], mode: 'emp', until: ed[date].until, done: loadEmpMonth,
-      save: function (c) { return rpc('emp_save', { p_token: tok, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); } });
+    dayDlg({ date: date, entry: E[date], prefill: pre, planInfo: pinfo, mode: 'emp', until: ed[date].until, done: after,
+      save: function (c) { lastKind = c.kind; return rpc('emp_save', { p_token: tok, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause }); } });
   } else {
     var r = R[date];
-    dayDlg({ date: date, entry: E[date], mode: 'request', request: r, done: loadEmpMonth,
+    dayDlg({ date: date, entry: E[date], prefill: pre, planInfo: pinfo, mode: 'request', request: r, done: loadEmpMonth,
       save: function (c, note) { return rpc('emp_request', { p_token: tok, p_date: date, p_kind: c.kind, p_von: c.von, p_bis: c.bis, p_pause: c.pause, p_note: note }); },
       withdraw: function () { return rpc('emp_cancel_request', { p_token: tok, p_id: r.id }); } });
   }
 }
+
+/* ================================================================ Dienstplan, Urlaubsantrag, Krankmeldung, Monatsbestätigung (Mitarbeiter) */
+var PCODE = { w: 'X', f: 'FREI', u: 'U', za: 'GT', ks: 'KS' };
+var PNAME = { w: 'Dienst', f: 'Frei', u: 'Urlaub', za: 'Guttag', ks: 'Krankenstand' };
+function planText(p, long) {
+  if (!p) return '';
+  if (p.code !== 'w') return long ? PNAME[p.code] : PCODE[p.code];
+  return (long ? 'Dienst' : 'X') + (p.von ? (long ? ' ab ' : ' ') + p.von : '') + (p.note ? (long ? ' · ' : ' ') + p.note : '');
+}
+function addDays(k, n) { var d = dateObj(k); d.setDate(d.getDate() + n); return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+function mondayOf(k) { return addDays(k, -((dateObj(k).getDay() + 6) % 7)); }
+function isoWeek(k) {
+  var d = dateObj(k); d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+  var w1 = new Date(d.getFullYear(), 0, 4);
+  return 1 + Math.round(((d - w1) / 864e5 - 3 + (w1.getDay() + 6) % 7) / 7);
+}
+function rangeText(a, b) { return fmtDay(a) + (b && b !== a ? ' – ' + fmtDay(b) : ''); }
+var LKIND = { u: 'Urlaub', za: 'Zeitausgleich (Guttage)' };
+
+// Die nächsten 14 Tage laut Dienstplan (ohne freie Tage)
+function nextPlanHtml(d) {
+  var P = mapBy(d.plan || [], 'day'), out = [];
+  for (var i = 0; i < 14; i++) {
+    var k = addDays(d.today, i), p = P[k];
+    if (!p || p.code === 'f') continue;
+    out.push('<span class="pday p-' + p.code + '"><small>' + (i === 0 ? 'Heute' : i === 1 ? 'Morgen' : esc(fmtDay(k))) + '</small><b>' + esc(planText(p, true)) + '</b></span>');
+  }
+  return out.length ? '<section class="panel nextplan noprint"><h2>Meine nächsten Dienste' + infoI('e_plan') + '</h2><div class="pstrip">' + out.join('') + '</div></section>' : '';
+}
+function leaveReqHtml(list, mine) {
+  if (!list || !list.length) return '';
+  return list.map(function (r) {
+    var chip = r.status === 'pending' ? '<span class="chip pending">wartet auf Chef</span>' : r.status === 'approved' ? '<span class="chip ok">genehmigt</span>' : '<span class="chip bad">abgelehnt</span>';
+    var cnt = r.chk && r.chk.counted != null ? ' · zählt ' + daysText(r.chk.counted) : '';
+    return '<div class="lreq"><span class="name"><b>' + (mine ? '' : esc(empName(r.employee_id)) + ' · ') + esc(LKIND[r.kind]) + ' ' + esc(rangeText(r.from, r.to)) + '</b>' +
+      '<small>' + (mine ? 'beantragt ' + esc(stamp(r.created_at)) : 'beantragt ' + esc(stamp(r.created_at))) + cnt +
+      (r.note ? ' · „' + esc(r.note) + '“' : '') + (r.decision_note ? ' · Chef: „' + esc(r.decision_note) + '“' : '') + '</small></span>' + chip +
+      (mine && r.status === 'pending' ? '<button class="btn sm" data-lcancel="' + r.id + '">Zurückziehen</button>' : '') + '</div>';
+  }).join('');
+}
+function empExtrasHtml(d) {
+  var h = nextPlanHtml(d);
+  h += '<div class="row noprint empacts"><button class="btn" data-act="leave-req">Urlaub beantragen</button><button class="btn" data-act="sick-add">Krankmeldung schicken</button></div>';
+  var lr = (d.leave_requests || []).filter(function (r) { return r.status === 'pending' || r.to >= d.today; });
+  if (lr.length) h += '<section class="panel noprint"><h2>Meine Urlaubsanträge' + infoI('e_leave') + '</h2><div class="list">' + leaveReqHtml(lr, true) + '</div></section>';
+  return h;
+}
+function confirmPanel(d, c) {
+  if (c.phase !== 'past') return '';
+  var last = ymd(st.y, st.m, daysIn(st.y, st.m));
+  if (mapBy(d.editable)[last]) return '';
+  var cf = d.confirm, mn = MON[st.m - 1] + ' ' + st.y;
+  if (cf && !cf.changed) return '<section class="panel confirmbox ok"><p><span class="chip ok">Bestätigt</span> Du hast die Liste für ' + esc(mn) + ' am ' + esc(stamp(cf.at)) + ' bestätigt.</p></section>';
+  return '<section class="panel confirmbox noprint"><h2>Monat bestätigen' + infoI('confirm') + '</h2><p>' +
+    (cf ? 'Nach deiner Bestätigung wurde noch etwas geändert. Bitte nochmal kontrollieren und bestätigen.' : 'Bitte kontrolliere die Liste oben. Stimmt alles, bestätige sie mit einem Tipp. Fehlt etwas, stell zuerst einen Nachtrag.') +
+    '</p><button class="btn primary" data-act="confirm-month">Stunden für ' + esc(mn) + ' bestätigen</button></section>';
+}
+function confirmMonth() {
+  var d = st.month;
+  var c = calcMonth(d.entries, d, st.y, st.m), mn = MON[st.m - 1] + ' ' + st.y;
+  confirmDlg('Stunden bestätigen?', 'Ich bestätige, dass meine Liste für ' + mn + ' stimmt: ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + ', ' + fmtH(c.total) + ' h gesamt.', 'Bestätigen', function () {
+    rpc('emp_confirm_month', { p_token: st.emp.token, p_year: st.y, p_month: st.m }).then(function (r) {
+      if (!r.ok) { toast(r.error); return; } toast('Danke, bestätigt'); loadEmpMonth();
+    }).catch(handleErr);
+  });
+}
+
+function leaveReqDlg() {
+  var d = st.month, L = d.leave || {}, td = d.today, timer = null, seq = 0, lastKey = null;
+  openDlg('<form id="lrform" class="stack" novalidate><h2>Urlaub beantragen</h2>' +
+    '<div class="leavemini"><span>Urlaub übrig<b>' + esc(daysText(L.u_left || 0)) + '</b></span><span>Guttage übrig<b>' + esc(daysText(L.za_left || 0)) + '</b></span></div>' +
+    '<p class="lbl">Was' + infoI('e_leave') + '</p><div class="seg"><label><input type="radio" name="lk" value="u" checked><span>Urlaub</span></label><label><input type="radio" name="lk" value="za"><span>Zeitausgleich</span></label></div>' +
+    '<div class="two fields"><label class="lbl">Erster Tag<input type="date" id="lr-from" min="' + td + '" value="' + td + '"></label><label class="lbl">Letzter Tag<input type="date" id="lr-to" min="' + td + '" value="' + td + '"></label></div>' +
+    '<p class="small" id="lr-prev" aria-live="polite"></p>' +
+    '<label class="lbl">Notiz für den Chef (freiwillig)<textarea id="lr-note" maxlength="300" placeholder="z. B. Familienfeier"></textarea></label><p class="err" id="lr-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" id="lr-ok">Antrag senden</button></div></form>');
+  var f = document.getElementById('lrform'), fr = document.getElementById('lr-from'), to = document.getElementById('lr-to'), prev = document.getElementById('lr-prev'), err = document.getElementById('lr-err');
+  function kind() { return f.elements.lk.value; }
+  function preview() {
+    if (to.value && fr.value && to.value < fr.value) to.value = fr.value;
+    to.min = fr.value || td;
+    var key = kind() + fr.value + to.value;
+    if (key === lastKey) return;
+    lastKey = key; clearTimeout(timer); var my = ++seq;
+    if (!fr.value || !to.value) { prev.textContent = ''; return; }
+    prev.style.minHeight = prev.offsetHeight + 'px'; prev.textContent = 'Wird berechnet …';
+    timer = setTimeout(function () {
+      rpc('emp_leave_preview', { p_token: st.emp.token, p_kind: kind(), p_from: fr.value, p_to: to.value }).then(function (r) {
+        if (my !== seq) return;
+        if (!r.ok) { prev.innerHTML = '<span class="err">' + esc(r.error) + '</span>'; return; }
+        var w = kind() === 'u' ? 'Urlaubstag' : 'Guttag', ws = kind() === 'u' ? 'Urlaubstage' : 'Guttage';
+        prev.innerHTML = 'Zählt als <b>' + esc(fmtDays(r.counted)) + ' ' + (+r.counted === 1 ? w : ws) + '</b>' +
+          (r.days > r.counted ? ' (Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht)' : '') +
+          '. Danach übrig' + (+r.left_before !== +(kind() === 'u' ? L.u_left : L.za_left) ? ' (Stand ' + esc(to.value.split('-').reverse().join('.')) + ', anderes Urlaubsjahr)' : '') + ': <b class="' + (r.left_after < 0 ? 'neg' : '') + '">' + esc(daysText(r.left_after)) + '</b>.';
+      }).catch(function (x) { if (my === seq) prev.textContent = x.message; });
+    }, 350);
+  }
+  f.addEventListener('change', preview); fr.addEventListener('input', preview); to.addEventListener('input', preview); preview();
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); err.textContent = '';
+    if (!fr.value || !to.value) { err.textContent = 'Bitte ersten und letzten Tag wählen.'; return; }
+    var b = document.getElementById('lr-ok'); b.disabled = true;
+    rpc('emp_leave_request', { p_token: st.emp.token, p_kind: kind(), p_from: fr.value, p_to: to.value, p_note: document.getElementById('lr-note').value.trim() }).then(function (r) {
+      if (!r.ok) { b.disabled = false; err.textContent = r.error; return; }
+      closeDlg(); toast('Antrag an den Chef gesendet'); loadEmpMonth();
+    }).catch(function (x) { b.disabled = false; if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
+  };
+}
+
+/* Krankmeldung: Foto wird im Handy verkleinert (höchstens 1600 Pixel, JPEG), PDF bis 3 MB unverändert */
+function readAsB64(file) {
+  return new Promise(function (res, rej) {
+    var r = new FileReader(); r.onload = function () { res(String(r.result).split(',')[1]); }; r.onerror = function () { rej(new Error('Die Datei konnte nicht gelesen werden.')); }; r.readAsDataURL(file);
+  });
+}
+function prepSickFile(file) {
+  if (!file) return Promise.reject(new Error('Bitte ein Foto aufnehmen oder auswählen.'));
+  if (file.type === 'application/pdf') {
+    if (file.size > 3e6) return Promise.reject(new Error('Die PDF-Datei ist zu groß (höchstens 3 MB).'));
+    return readAsB64(file).then(function (b) { return { mime: 'application/pdf', b64: b }; });
+  }
+  if (!/^image\//.test(file.type)) return Promise.reject(new Error('Bitte ein Foto oder eine PDF-Datei wählen.'));
+  return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * s)); c.height = Math.max(1, Math.round(img.naturalHeight * s));
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res({ mime: 'image/jpeg', b64: c.toDataURL('image/jpeg', 0.8).split(',')[1], preview: c.toDataURL('image/jpeg', 0.5) });
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('Dieses Bild kann nicht geöffnet werden. Bitte ein anderes Foto wählen.')); };
+    img.src = url;
+  });
+}
+function sickDlg(day) {
+  var d = st.month, td = d.today, picked = null;
+  var mine = (d.sick_notes || []).slice().reverse();
+  openDlg('<form id="skform" class="stack" novalidate><h2>Krankmeldung schicken</h2>' +
+    '<p class="small muted">Foto der Krankmeldung (oder PDF). Sie geht direkt an den Chef. Bitte so fotografieren, dass alles gut lesbar ist.</p>' +
+    '<label class="lbl">Für welchen Tag (erster Krankenstandstag)' + infoI('sick') + '<input type="date" id="sk-day" value="' + esc(day || td) + '" max="' + addDays(td, 30) + '"></label>' +
+    '<label class="btn filebtn"><input type="file" id="sk-file" accept="image/*,application/pdf" hidden>Foto aufnehmen oder auswählen</label>' +
+    '<div id="sk-prev" class="skprev"></div><p class="err" id="sk-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" id="sk-ok" disabled>Senden</button></div>' +
+    (mine.length ? '<h3 class="sub">Schon geschickt</h3><div class="list">' + mine.map(function (s) {
+      return '<div><span class="name"><b>' + esc(fmtDay(s.day)) + '</b><small>gesendet ' + esc(stamp(s.created_at)) + ' · ' + (s.seen ? 'vom Chef angesehen' : 'noch nicht angesehen') + '</small></span>' +
+        (s.seen ? '' : '<button type="button" class="btn sm danger" data-skdel="' + s.id + '">Löschen</button>') + '</div>';
+    }).join('') + '</div>' : '') + '</form>');
+  var inp = document.getElementById('sk-file'), pv = document.getElementById('sk-prev'), err = document.getElementById('sk-err'), ok = document.getElementById('sk-ok');
+  inp.onchange = function () {
+    err.textContent = ''; ok.disabled = true; picked = null; pv.innerHTML = '<p class="small muted">Wird vorbereitet …</p>';
+    prepSickFile(inp.files[0]).then(function (r) {
+      picked = r; ok.disabled = false;
+      pv.innerHTML = r.preview ? '<img src="' + r.preview + '" alt="Vorschau der Krankmeldung">' : '<p class="small"><span class="chip">PDF</span> ' + esc(inp.files[0].name) + '</p>';
+    }).catch(function (x) { pv.innerHTML = ''; err.textContent = x.message; });
+  };
+  dlg.onclick = function (ev) {
+    if (ev.target.closest('[data-d=no]')) { closeDlg(); return; }
+    var del = ev.target.closest('[data-skdel]');
+    if (del) {
+      del.disabled = true;
+      rpc('emp_sick_note_delete', { p_token: st.emp.token, p_id: del.getAttribute('data-skdel') }).then(function (r) {
+        if (!r.ok) { toast(r.error); del.disabled = false; return; }
+        toast('Gelöscht'); closeDlg(); loadEmpMonth();
+      }).catch(handleErr);
+    }
+  };
+  document.getElementById('skform').onsubmit = function (ev) {
+    ev.preventDefault(); if (!picked) { err.textContent = 'Bitte zuerst ein Foto wählen.'; return; }
+    ok.disabled = true; ok.textContent = 'Wird gesendet …';
+    rpc('emp_sick_note_add', { p_token: st.emp.token, p_day: document.getElementById('sk-day').value, p_mime: picked.mime, p_data: picked.b64 }).then(function (r) {
+      if (!r.ok) { ok.disabled = false; ok.textContent = 'Senden'; err.textContent = r.error; return; }
+      closeDlg(); toast('Krankmeldung an den Chef gesendet'); loadEmpMonth();
+    }).catch(function (x) { ok.disabled = false; ok.textContent = 'Senden'; if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
+  };
+}
+var CLIP_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 4.5 5.8 9.2a1.4 1.4 0 0 0 2 2l5-5a2.8 2.8 0 0 0-4-4l-5.2 5.2a4.2 4.2 0 0 0 6 6L13.5 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
 /* ================================================================ Push-Benachrichtigungen
    Das Gerät meldet sich beim Push-Dienst des Browsers an; die Adresse samt Schlüsseln liegt in push_subs.
@@ -1078,7 +1288,7 @@ document.addEventListener('change', function (ev) {
 });
 function fmtNum(v) { return (+v).toLocaleString('de-AT', { maximumFractionDigits: 2 }); }
 function todoCount(d) {
-  return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length +
+  return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length + d.leave_pending.length + d.sick_new.length +
     (d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }).length : 0);
 }
 function backupAge(d) {
@@ -1093,12 +1303,14 @@ function viewChef() {
   if (!d) return h + spinner();
   if (st.sheetEmp) return h + chefSheet();
   var n = todoCount(d);
-  var tabs = [['todo', 'Zu erledigen', n], ['month', 'Monat'], ['people', 'Mitarbeiter'], ['settings', 'Einstellungen'], ['help', 'Hilfe']];
+  var tabs = [['todo', 'Zu erledigen', n], ['plan', 'Dienstplan'], ['month', 'Monat'], ['people', 'Mitarbeiter'], ['settings', 'Einstellungen'], ['help', 'Hilfe']];
   h += '<nav class="tabs noprint" role="tablist">' + tabs.map(function (t) {
     return '<button class="tab" role="tab" data-tab="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[2] ? ' <span class="badge">' + t[2] + '</span>' : '') + '</button>';
   }).join('') + '</nav>';
-  if (backupAge(d) > 31) h += '<div class="notice noprint"><span>' + (d.last_backup ? 'Die letzte Sicherung ist über einen Monat alt.' : 'Es gibt noch keine Sicherung.') + '</span><button class="btn sm" data-act="backup">Jetzt sichern</button></div>';
+  if (d.is_admin && !d.backup_month_done) h += '<div class="notice noprint"><span><b>Sicherung für ' + MON[+d.today.slice(5, 7) - 1] + ' fehlt noch.</b> Superadmins werden daran erinnert, bis jemand gesichert hat.</span><button class="btn sm" data-act="backup">Jetzt sichern</button></div>';
+  else if (backupAge(d) > 31) h += '<div class="notice noprint"><span>' + (d.last_backup ? 'Die letzte Sicherung ist über einen Monat alt.' : 'Es gibt noch keine Sicherung.') + '</span><button class="btn sm" data-act="backup">Jetzt sichern</button></div>';
   if (st.tab === 'todo') h += chefTodo(d);
+  else if (st.tab === 'plan') h += chefPlan();
   else if (st.tab === 'month') h += chefMonth(d);
   else if (st.tab === 'people') h += chefPeople(d);
   else if (st.tab === 'help') h += '<p class="muted">Erklärungen zu allen Feldern. Dieselben Texte erscheinen beim grauen i-Symbol neben den Feldern.</p>' + helpHtml(true);
@@ -1109,8 +1321,10 @@ function viewChef() {
 function chefTodo(d) {
   var lockedEmps = d.employees.filter(function (e) { return e.locked; }), waitingChefs = d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }) : [];
   var h = '<div class="kpis"><div class="kpi' + (d.pending.length ? ' alert' : '') + '"><b>' + d.pending.length + '</b><span>Nachträge zur Freigabe</span></div>' +
+    '<div class="kpi' + (d.leave_pending.length ? ' alert' : '') + '"><b>' + d.leave_pending.length + '</b><span>Urlaubsanträge</span></div>' +
     '<div class="kpi' + (d.open_shifts.length ? ' alert' : '') + '"><b>' + d.open_shifts.length + '</b><span>Dienste ohne Ende</span></div>' +
     '<div class="kpi"><b>' + d.employees.filter(function (e) { return e.active; }).length + '</b><span>aktive Mitarbeiter</span></div></div>';
+  h += todayPanel(d) + sickPanel(d);
 
   h += '<section class="panel"><h2>Nachträge zur Freigabe' + infoI('t_nachtraege') + '</h2>';
   if (!d.pending.length) h += '<p class="muted">Keine offenen Anträge.</p>';
@@ -1123,6 +1337,7 @@ function chefTodo(d) {
       '<div class="acts"><button class="btn sm danger" data-reject="' + r.id + '">Ablehnen</button><button class="btn sm primary" data-approve="' + r.id + '">Freigeben</button></div></div>';
   }).join('') + '</div>';
   h += '</section>';
+  h += leavePendingPanel(d);
 
   h += '<section class="panel"><h2>Dienste ohne Ende' + infoI('t_offen') + '</h2><p class="muted small">Beginn ist eingetragen, das Ende fehlt und der Tag ist schon gesperrt. Antippen zum Ergänzen.</p>';
   if (!d.open_shifts.length) h += '<p class="muted">Alles vollständig.</p>';
@@ -1137,6 +1352,7 @@ function chefTodo(d) {
   if (waitingChefs.length) h += '<section class="panel"><h2>Neue Chef-Konten' + infoI('t_chefs') + '</h2><div class="list">' +
     waitingChefs.map(function (c) { return '<div><span class="name"><b>' + esc(c.email) + '</b></span><button class="btn sm danger" data-chefdel="' + c.user_id + '">Ablehnen</button><button class="btn sm primary" data-chefok="' + c.user_id + '">Freigeben</button></div>'; }).join('') + '</div></section>';
 
+  if (d.leave_recent.length) h += '<section class="panel"><h3>Urlaub zuletzt entschieden</h3><div class="list">' + leaveReqHtml(d.leave_recent, false) + '</div></section>';
   if (d.recent_decisions.length) h += '<section class="panel"><h3>Zuletzt entschieden</h3><div class="list">' + d.recent_decisions.slice(0, 8).map(function (r) {
     return '<div><span class="name">' + esc(empName(r.employee_id)) + ' · ' + esc(fmtDay(r.date)) + '<small>' + esc(entryText(r)) + ' · ' + esc(r.decided_by || '') + ', ' + esc(stamp(r.decided_at)) + '</small></span>' +
       '<span class="chip ' + (r.status === 'approved' ? 'ok' : 'bad') + '">' + (r.status === 'approved' ? 'freigegeben' : 'abgelehnt') + '</span></div>';
@@ -1148,8 +1364,9 @@ function chefMonth(d) {
   var S = sums(d), tot = 0, q = st.q.toLowerCase();
   var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
   var h = '<div class="row between monthbar">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
-  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KS' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
-  if (!emps.length) h += '<tr><td colspan="12" class="muted">Keine Mitarbeiter.</td></tr>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KS' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th>Bestätigt' + infoI('m_best') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
+  if (!emps.length) h += '<tr><td colspan="13" class="muted">Keine Mitarbeiter.</td></tr>';
+  var CF = d.confirms || {};
   var cur = false;
   function dh(cnt, min) { return cnt ? cnt + ' <span class="small muted">(' + fmtH(min) + ')</span>' : '–'; }
   emps.forEach(function (e) {
@@ -1159,13 +1376,15 @@ function chefMonth(d) {
       '<td class="num">' + s.workDays + '</td><td class="num">' + fmtH(s.workMin) + '</td><td class="num">' + dh(s.holDays, s.holMin) + '</td><td class="num">' + dh(s.ks, s.ksMin) + '</td><td class="num">' + dh(s.u, s.uMin) + '</td><td class="num">' + dh(s.za, s.zaMin) + '</td><td class="num"><b>' + fmtH(s.total) + '</b></td>' +
       '<td class="num">' + (s.noCycle ? '–' : fmtH(s.soll)) + '</td><td class="num ' + (s.noCycle ? '' : diffCls(s.diff)) + '">' + (s.noCycle || s.phase === 'future' ? '–' : fmtSigned(s.diff) + (s.phase === 'current' ? '*' : '')) + '</td>' +
       '<td class="num ' + (s.ot && !s.ot.no_cycle ? diffCls(s.ot.balance_min) : '') + '">' + (s.ot && !s.ot.no_cycle ? fmtSigned(s.ot.balance_min) : '–') + '</td>' +
+      '<td class="small">' + (CF[e.id] ? (CF[e.id].changed ? '<span class="chip pending" title="Nach der Bestätigung wurde etwas geändert">geändert</span>' : '<span class="chip ok" title="' + esc(stamp(CF[e.id].at)) + '">✓ ' + esc(stamp(CF[e.id].at).slice(0, 6)) + '</span>') : '<span class="muted">–</span>') + '</td>' +
       '<td class="noprint small muted">' + (e.last_entry ? esc(fmtDay(e.last_entry)) : '–') + '</td></tr>';
   });
-  h += '</tbody><tfoot><tr><td colspan="7">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td colspan="3"></td><td class="noprint"></td></tr></tfoot></table></div>';
+  h += '</tbody><tfoot><tr><td colspan="7">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td colspan="4"></td><td class="noprint"></td></tr></tfoot></table></div>';
   h += '<p class="muted small noprint">Soll: Wochenstunden × Kalendertage ÷ 7, Feiertage senken das Soll nicht. ' + (cur ? '* Im laufenden Monat: Differenz bis heute. ' : '') + 'Überstunden-Konto: Stand am Monatsende (bzw. heute) inklusive Buchungen.</p>';
   h += '<p class="muted small noprint">In Klammern die Stunden. KS, Urlaub und Zeitausgleich (ZA) mit gutgeschriebenen Stunden laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).</p>';
   h += '<p class="muted small noprint">Zeile antippen für die Tagesliste. Dort kann der Chef jeden Tag ändern, auch gesperrte.</p>';
-  h += '<div class="row noprint"><button class="btn primary" data-act="csv">Monat als Excel-Datei (CSV)</button><button class="btn" data-act="print">Drucken</button></div>';
+  h += '<div class="row noprint"><button class="btn primary" data-act="xlsx">Excel für die Lohnverrechnung</button><button class="btn" data-act="csv">CSV-Datei</button><button class="btn" data-act="print">Drucken</button></div>';
+  h += '<p class="muted small noprint">Die Excel-Datei hat drei Blätter: eine Zeile pro Person mit allen Summen (inklusive Sonntags-, Feiertags- und Nachtstunden), alle Einträge einzeln und eine Kalenderansicht.' + infoI('export') + '</p>';
   return h;
 }
 
@@ -1176,7 +1395,10 @@ function chefSheet() {
   var h = '<div class="row between noprint"><button class="btn" data-act="sheet-back">‹ Zur Übersicht</button>' + monthNav() + '</div>';
   h += '<p class="printonly"><b>' + esc(e ? e.name : '') + '</b></p>';
   h += '<p class="muted small">' + esc(cycleText(e)) + '</p>';
-  h += sheetTable(ents, reqs, 'chef', d.today, [], calcMonth(ents, e, st.y, st.m));
+  var SK = {}; (d.sick_notes || []).forEach(function (x) { if (x.employee_id === id) (SK[x.day] = SK[x.day] || []).push(x); });
+  h += sheetTable(ents, reqs, 'chef', d.today, [], calcMonth(ents, e, st.y, st.m), { sick: SK });
+  var cf = (d.confirms || {})[id];
+  h += '<p class="small">' + (cf ? (cf.changed ? '<span class="chip pending">Bestätigt am ' + esc(stamp(cf.at)) + ', danach geändert</span>' : '<span class="chip ok">Vom Mitarbeiter bestätigt am ' + esc(stamp(cf.at)) + '</span>') : '<span class="muted">Vom Mitarbeiter noch nicht bestätigt.</span>') + '</p>';
   h += '<div class="legend noprint"><span><i style="background:var(--holiday)"></i>Feiertag</span><span><span class="chip pending">Nachtrag offen</span> wartet auf Freigabe (Reiter „Zu erledigen“)</span></div>';
   h += '<div class="row noprint"><button class="btn" data-act="print">Diese Liste drucken</button></div>';
   h += '<div class="printonly sign" style="display:none"><span>Name: ' + esc(e ? e.name : '') + '</span><span>Unterschrift</span></div>';
@@ -1330,7 +1552,10 @@ function chefSettings(d) {
   return '<section class="panel"><h2>Benachrichtigungen' + infoI('push') + '</h2><div id="pushbox"></div><div id="pushinfo" class="stack"></div>' +
     '<div class="row"><button class="btn sm" data-act="install-guide">Anleitung: App aufs Handy legen</button></div></section>' +
     '<section class="panel"><h2>Sicherung' + infoI('sicherung') + '</h2><p class="muted small">Speichert alle Mitarbeiter, Einträge, Anträge und das Änderungsprotokoll als Datei. Bitte mindestens einmal im Monat machen und die Datei gut aufheben (z. B. auf dem Büro-PC und einem USB-Stick).</p>' +
+    '<p class="small">' + (d.backup_month_done ? '<span class="chip ok">' + MON[+d.today.slice(5, 7) - 1] + ': gesichert</span>' : '<span class="chip bad">' + MON[+d.today.slice(5, 7) - 1] + ': noch keine Sicherung</span>') + '</p>' +
     '<p class="small">Letzte Sicherung: <b>' + (d.last_backup ? esc(stamp(d.last_backup.at)) + ' · ' + esc(d.last_backup.by) : 'noch keine') + '</b></p>' +
+    (d.backups && d.backups.length > 1 ? '<details class="small"><summary>Frühere Sicherungen</summary><ul>' + d.backups.slice(1).map(function (b) { return '<li>' + esc(stamp(b.at)) + ' · ' + esc(b.by || '') + '</li>'; }).join('') + '</ul></details>' : '') +
+    '<p class="small muted">Superadmins bekommen am 1., 8., 15., 22. und 29. eine Push-Erinnerung, solange im laufenden Monat noch keine Sicherung gemacht wurde.</p>' +
     '<div class="row"><button class="btn primary" data-act="backup">Sicherung herunterladen</button></div></section>' +
     '<section class="panel"><h2>Betriebs-Tablets' + infoI('tablets') + '</h2><p class="muted small">Auf einem freigeschalteten Tablet sieht man alle Namen als Kacheln. Mitarbeiter-Anmeldungen dort enden nach kurzer Zeit automatisch.</p>' +
     '<div class="list">' + (d.devices.length ? d.devices.map(function (x) {
@@ -1351,6 +1576,419 @@ function chefSettings(d) {
       }
       return '<div><span class="name"><b>' + esc(c.email) + '</b><small>' + role + (c.me ? ' · du' : '') + '</small></span>' + btns + '</div>';
     }).join('') + '</div></section>';
+}
+
+/* ================================================================ Chef: Dienstplan und Urlaubskalender */
+var PLAN_COLORS = ['#f8cfa4', '#bfe0a9', '#cfd3f0', '#f3bfcf', '#ffffff', '#f8eca6', '#f2d27e', '#e8cddc', '#dcdcdc', '#a9d0ee', '#bfe8df', '#f6bfb1'];
+function planColor(e, i) { return e.color || PLAN_COLORS[i % PLAN_COLORS.length]; }
+function fmtDM(k) { return k.slice(8, 10) + '.' + k.slice(5, 7) + '.'; }
+function pvInit() {
+  if (!st.pv) { var t = curToday(); st.pv = { mode: 'week', week: mondayOf(t), cy: +t.slice(0, 4), cm: +t.slice(5, 7), data: null, key: '' }; }
+  return st.pv;
+}
+function pvRange(pv) { return pv.mode === 'week' ? [pv.week, addDays(pv.week, 6)] : [ymd(pv.cy, pv.cm, 1), ymd(pv.cy, pv.cm, daysIn(pv.cy, pv.cm))]; }
+function loadPlan() {
+  var pv = pvInit(), r = pvRange(pv), key = pv.mode + r[0];
+  pv.loading = key;
+  return rpc('chef_plan_range', { p_from: r[0], p_to: r[1] }).then(function (d) {
+    if (pv.loading !== key) return; pv.data = d; pv.key = key; pv.loading = null;
+    if (st.view === 'chef' && st.tab === 'plan') render();
+  }).catch(function (e) { pv.loading = null; toast(e.message); });
+}
+function planStale() { if (st.pv) st.pv.key = ''; }
+function chefPlan() {
+  var pv = pvInit(), r = pvRange(pv), key = pv.mode + r[0];
+  var nav = pv.mode === 'week'
+    ? '<div class="month"><button class="btn" data-act="pv-prev" aria-label="Vorige Woche">‹</button><b>KW ' + isoWeek(pv.week) + ' · ' + fmtDM(r[0]) + '–' + fmtDM(r[1]) + r[1].slice(0, 4) + '</b><button class="btn" data-act="pv-next" aria-label="Nächste Woche">›</button></div>'
+    : '<div class="month"><button class="btn" data-act="pv-prev" aria-label="Voriger Monat">‹</button><b>' + MON[pv.cm - 1] + ' ' + pv.cy + '</b><button class="btn" data-act="pv-next" aria-label="Nächster Monat">›</button></div>';
+  var h = '<div class="row between planbar noprint"><nav class="tabs sub" role="tablist"><button class="tab" role="tab" data-act="pv-week" aria-selected="' + (pv.mode === 'week') + '">Wochenplan</button>' +
+    '<button class="tab" role="tab" data-act="pv-cal" aria-selected="' + (pv.mode === 'cal') + '">Urlaubskalender</button></nav><div class="row">' + nav + '<button class="btn sm" data-act="pv-today">Heute</button></div></div>';
+  h += '<p class="printonly"><b>Dienstplan ' + (pv.mode === 'week' ? 'KW ' + isoWeek(pv.week) + ' · ' + fmtDM(r[0]) + '–' + fmtDM(r[1]) + r[1].slice(0, 4) : 'Abwesenheiten ' + MON[pv.cm - 1] + ' ' + pv.cy) + '</b></p>';
+  if (pv.key !== key || !pv.data) { if (pv.loading !== key) loadPlan(); return h + spinner(); }
+  return h + (pv.mode === 'week' ? planWeek(pv.data, pv) : planCal(pv.data, pv));
+}
+function pendingLeaveMap(list) {
+  var o = {};
+  (list || []).forEach(function (r) { if (r.status === 'pending') for (var k = r.from; k <= r.to; k = addDays(k, 1)) o[r.employee_id + '|' + k] = r; });
+  return o;
+}
+function planWeek(d, pv) {
+  var days = [], td = d.today, i;
+  for (i = 0; i < 7; i++) days.push(addDays(pv.week, i));
+  var P = {}, E = {}, LR = pendingLeaveMap(d.leave_requests);
+  d.plan.forEach(function (p) { P[p.employee_id + '|' + p.day] = p; });
+  d.entries.forEach(function (x) { E[x.employee_id + '|' + x.date] = x; });
+  var emps = d.employees.filter(function (e) { return e.in_plan; }), hidden = d.employees.length - emps.length;
+  var changed = d.employees.filter(function (e) { return e.changed; }).length, cnt = [0, 0, 0, 0, 0, 0, 0];
+  var h = '<div class="tablewrap planwrap"><table class="plan"><thead><tr><th class="pn"></th>' + days.map(function (k) {
+    var hn = isHoliday(k);
+    return '<th class="' + (hn ? 'hol' : '') + (k === td ? ' today' : '') + '">' + WDL[dateObj(k).getDay()] + '<small>' + fmtDM(k) + (hn ? ' ' + esc(hn) : '') + '</small></th>';
+  }).join('') + '<th class="pg">GT' + infoI('p_gt') + '</th></tr></thead><tbody>';
+  emps.forEach(function (e, n) {
+    h += '<tr style="--pc:' + planColor(e, n) + '"><th class="pn">' + esc(e.name) + '</th>';
+    days.forEach(function (k, j) {
+      var key = e.id + '|' + k, p = P[key], x = E[key], lr = LR[key], cls = ['pc'], txt = '', sub = '';
+      if (p) { txt = planText(p); cls.push('p-' + p.code); if (p.code === 'w') cnt[j]++; }
+      else if (lr) { txt = (lr.kind === 'u' ? 'U' : 'GT') + '?'; cls.push('p-req'); sub = 'beantragt'; }
+      if (e.entry_date && k < e.entry_date) cls.push('pre');
+      if (x && x.kind === 'w') sub = x.von + '–' + (x.bis || '…');
+      else if (k < td && p && p.code === 'w' && !x) { sub = 'fehlt'; cls.push('miss'); }
+      else if (x && (!p || p.code !== x.kind)) sub = KIND[x.kind];
+      h += '<td class="' + cls.join(' ') + '" data-pc="' + key + '" tabindex="0" role="button" aria-label="' + esc(e.name + ', ' + fmtDay(k) + ': ' + (txt || 'leer')) + '">' + esc(txt) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</td>';
+    });
+    h += '<td class="pg">' + esc(fmtDays((e.leave || {}).za_left || 0)) + '</td></tr>';
+  });
+  if (!emps.length) h += '<tr><td colspan="9" class="muted">Noch niemand im Dienstplan. Unten bei „Mitarbeiter &amp; Farben“ auswählen.</td></tr>';
+  h += '</tbody><tfoot><tr><th class="pn">Im Dienst</th>' + cnt.map(function (c) { return '<td class="num">' + c + '</td>'; }).join('') + '<td></td></tr></tfoot></table></div>';
+  h += '<div class="row noprint"><button class="btn" data-act="pv-copy">Vorwoche übernehmen</button>' +
+    '<button class="btn' + (changed ? ' primary' : '') + '" data-act="pv-notify"' + (changed ? '' : ' disabled') + '>Mitarbeiter benachrichtigen' + (changed ? ' (' + changed + ')' : '') + '</button>' +
+    '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button></div>';
+  h += '<div class="row noprint"><div class="lbl">Beginn bei „X“ ohne Uhrzeit' + infoI('p_default') + timeSel('pv-def', d.default_von, 'Standard-Beginn') + '</div></div>';
+  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KS (Krankenstand) stehen sofort in der Stundenliste der Person. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
+    (hidden ? ' ' + plural(hidden, 'Mitarbeiter ist', 'Mitarbeiter sind') + ' ausgeblendet („Mitarbeiter & Farben“).' : '') + '</p>';
+  return h;
+}
+function planCal(d, pv) {
+  var n = daysIn(pv.cy, pv.cm), days = [], i, td = d.today;
+  for (i = 1; i <= n; i++) days.push(ymd(pv.cy, pv.cm, i));
+  var A = {}, LR = pendingLeaveMap(d.leave_requests), abs = ['u', 'za', 'ks'];
+  d.plan.forEach(function (p) { if (abs.indexOf(p.code) >= 0) A[p.employee_id + '|' + p.day] = p.code; });
+  d.entries.forEach(function (x) { var k = x.employee_id + '|' + x.date; if (abs.indexOf(x.kind) >= 0) A[k] = x.kind; else delete A[k]; });
+  var cnt = days.map(function () { return 0; });
+  var rows = d.employees.map(function (e) {
+    var any = false, cells = days.map(function (k, j) {
+      var key = e.id + '|' + k, c = A[key], r = LR[key], hol = isHoliday(k), wd = dateObj(k).getDay(), cls = [];
+      if (hol) cls.push('hol'); else if (wd === 0 || wd === 6) cls.push('we');
+      if (c) { any = true; cnt[j]++; cls.push('c-' + c); return '<td class="' + cls.join(' ') + '" title="' + esc(e.name + ', ' + fmtDay(k) + ': ' + KIND[c]) + '">' + PCODE[c] + '</td>'; }
+      if (r) { any = true; cls.push('c-req'); return '<td class="' + cls.join(' ') + '" title="' + esc(e.name + ', ' + fmtDay(k) + ': beantragt') + '">?</td>'; }
+      return '<td class="' + cls.join(' ') + '"></td>';
+    }).join('');
+    return any ? '<tr><th class="pn">' + esc(e.name) + '</th>' + cells + '</tr>' : '';
+  }).join('');
+  var h = '<div class="tablewrap planwrap"><table class="cal"><thead><tr><th class="pn"></th>' + days.map(function (k) {
+    var wd = dateObj(k).getDay(), hol = isHoliday(k);
+    return '<th class="' + (hol ? 'hol' : wd === 0 || wd === 6 ? 'we' : '') + (k === td ? ' today' : '') + '" title="' + esc(fmtDayLong(k) + (hol ? ', ' + hol : '')) + '">' + WD[wd].charAt(0) + '<small>' + (+k.slice(8)) + '</small></th>';
+  }).join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="' + (n + 1) + '" class="muted">In diesem Monat ist niemand abwesend.</td></tr>') + '</tbody>' +
+    '<tfoot><tr><th class="pn">Abwesend</th>' + cnt.map(function (c) { return '<td>' + (c || '') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
+  h += '<div class="legend"><span><i class="c-u"></i>U Urlaub</span><span><i class="c-za"></i>GT Guttag/Zeitausgleich</span><span><i class="c-ks"></i>KS Krankenstand</span><span><i class="c-req"></i>? beantragt, noch nicht genehmigt</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
+  h += '<p class="muted small noprint">Es erscheinen nur Personen, die in diesem Monat abwesend sind. Urlaubsanträge genehmigst du im Reiter „Zu erledigen“.' + infoI('p_cal') + '</p>';
+  h += '<div class="row noprint"><button class="btn" data-act="pv-print">Drucken</button></div>';
+  return h;
+}
+function planCellDlg(key) {
+  var d = st.pv.data, ix = key.split('|'), empId = ix[0], day = ix[1];
+  var e = d.employees.filter(function (x) { return x.id === empId; })[0]; if (!e) return;
+  var p = d.plan.filter(function (x) { return x.employee_id === empId && x.day === day; })[0];
+  var notes = {}; d.plan.forEach(function (x) { if (x.note) notes[x.note] = (notes[x.note] || 0) + 1; });
+  var nl = Object.keys(notes).sort(function (a, b) { return notes[b] - notes[a]; }).slice(0, 6);
+  var cur = p ? p.code : 'w', last = addDays(st.pv.week, 6), hn = isHoliday(day);
+  openDlg('<form id="pcform" class="stack" novalidate><h2>' + esc(e.name) + '</h2><p class="muted">' + esc(fmtDayLong(day)) + (hn ? ' · Feiertag: ' + esc(hn) : '') + '</p>' +
+    '<div class="seg pcseg" role="radiogroup" aria-label="Plan für diesen Tag">' + [['w', 'X', 'Dienst'], ['f', 'FREI', 'frei'], ['u', 'U', 'Urlaub'], ['za', 'GT', 'Guttag'], ['ks', 'KS', 'krank'], ['', '–', 'leer']].map(function (o) {
+      return '<label><input type="radio" name="pk" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>';
+    }).join('') + '</div>' +
+    '<div id="pc-w" class="stack"><div class="lbl">Beginn (freiwillig)' + infoI('p_von') + timeSel('pc-von', p && p.von, 'Beginn') + '</div>' +
+    '<label class="lbl">Notiz (freiwillig, z. B. Buffet)<input type="text" id="pc-note" maxlength="40" value="' + esc(p && p.note || '') + '" autocomplete="off"></label>' +
+    (nl.length ? '<div class="row">' + nl.map(function (n2) { return '<button type="button" class="btn sm" data-pn="' + esc(n2) + '">' + esc(n2) + '</button>'; }).join('') + '</div>' : '') + '</div>' +
+    '<p class="err" id="pc-err"></p><div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button>' +
+    (day < last ? '<button type="submit" class="btn grow" data-next="1">Speichern, nächster Tag ›</button>' : '') +
+    '<button type="submit" class="btn primary grow">Speichern</button></div></form>');
+  var f = document.getElementById('pcform'), err = document.getElementById('pc-err'), next = false;
+  function upd() { document.getElementById('pc-w').hidden = f.elements.pk.value !== 'w'; }
+  f.addEventListener('change', upd); upd();
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.getAttribute('data-d') === 'no') closeDlg();
+    else if (b.hasAttribute('data-pn')) document.getElementById('pc-note').value = b.getAttribute('data-pn');
+    next = b.hasAttribute('data-next');
+  };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); err.textContent = '';
+    var code = f.elements.pk.value || null, von = code === 'w' ? timeVal(document.getElementById('pc-von')) || null : null;
+    Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = true; });
+    rpc('chef_plan_set', { p_emp: empId, p_day: day, p_code: code, p_von: von, p_note: code === 'w' ? document.getElementById('pc-note').value.trim() : null }).then(function (r) {
+      if (!r.ok) { err.textContent = r.error; Array.prototype.forEach.call(f.querySelectorAll('button'), function (x) { x.disabled = false; }); return; }
+      if (r.warning) toast(r.warning);
+      var go2 = next;
+      loadPlan().then(function () { if (go2) planCellDlg(empId + '|' + addDays(day, 1)); else closeDlg(); });
+      if (code !== 'w') loadOverviewQuiet();
+    }).catch(function (x) { err.textContent = x.message; Array.prototype.forEach.call(f.querySelectorAll('button'), function (y) { y.disabled = false; }); });
+  };
+}
+function loadOverviewQuiet() { rpc('chef_overview', { p_year: st.y, p_month: st.m }).then(function (d) { st.ov = d; }).catch(function () {}); }
+function planPeopleDlg() {
+  var list = st.pv.data.employees.map(function (e, i) { return { id: e.id, name: e.name, in_plan: e.in_plan, color: planColor(e, i) }; });
+  function draw() {
+    var box = document.getElementById('pp-list');
+    box.innerHTML = list.map(function (e, i) {
+      return '<div class="pprow" style="--pc:' + e.color + '"><label class="check"><input type="checkbox" data-ppin="' + i + '"' + (e.in_plan ? ' checked' : '') + '> ' + esc(e.name) + '</label>' +
+        '<span class="acts"><button type="button" class="swatch" data-ppc="' + i + '" aria-label="Farbe wechseln" title="Farbe wechseln"></button>' +
+        '<button type="button" class="btn sm" data-ppm="' + i + '|-1"' + (i ? '' : ' disabled') + ' aria-label="nach oben">↑</button><button type="button" class="btn sm" data-ppm="' + i + '|1"' + (i < list.length - 1 ? '' : ' disabled') + ' aria-label="nach unten">↓</button></span></div>';
+    }).join('');
+  }
+  openDlg('<div class="stack"><h2>Mitarbeiter &amp; Farben</h2><p class="small muted">Angehakt = erscheint im Wochenplan. Farbfeld antippen wechselt die Farbe, mit den Pfeilen die Reihenfolge ändern.</p>' +
+    '<div id="pp-list" class="pplist"></div><p class="err" id="pp-err"></p><div class="row"><button class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" data-d="ok">Speichern</button></div></div>');
+  draw();
+  dlg.onclick = function (ev) {
+    var b = ev.target.closest('button,input'); if (!b) return; var v;
+    if ((v = b.getAttribute('data-ppin')) != null) { list[+v].in_plan = b.checked; return; }
+    if ((v = b.getAttribute('data-ppc')) != null) { var c = PLAN_COLORS.indexOf(list[+v].color); list[+v].color = PLAN_COLORS[(c + 1) % PLAN_COLORS.length]; draw(); return; }
+    if ((v = b.getAttribute('data-ppm')) != null) { var a = v.split('|'), i = +a[0], j = i + (+a[1]), t = list[i]; list[i] = list[j]; list[j] = t; draw(); return; }
+    var d2 = b.getAttribute('data-d');
+    if (d2 === 'no') closeDlg();
+    else if (d2 === 'ok') {
+      b.disabled = true;
+      rpc('chef_plan_people', { p_items: { items: list.map(function (e, i) { return { id: e.id, in_plan: e.in_plan, color: e.color, pos: i + 1 }; }) } }).then(function () {
+        closeDlg(); toast('Gespeichert'); planStale(); loadPlan();
+      }).catch(function (x) { b.disabled = false; document.getElementById('pp-err').textContent = x.message; });
+    }
+  };
+}
+function planAction(a) {
+  var pv = pvInit();
+  if (a === 'pv-week' || a === 'pv-cal') { pv.mode = a === 'pv-week' ? 'week' : 'cal'; render(); return; }
+  if (a === 'pv-today') { var t = curToday(); pv.week = mondayOf(t); pv.cy = +t.slice(0, 4); pv.cm = +t.slice(5, 7); render(); return; }
+  if (a === 'pv-prev' || a === 'pv-next') {
+    var s = a === 'pv-prev' ? -1 : 1;
+    if (pv.mode === 'week') pv.week = addDays(pv.week, 7 * s);
+    else { var dt = new Date(pv.cy, pv.cm - 1 + s, 1); pv.cy = dt.getFullYear(); pv.cm = dt.getMonth() + 1; }
+    render(); return;
+  }
+  if (a === 'pv-copy') {
+    confirmDlg('Vorwoche übernehmen?', 'Dienste und freie Tage aus KW ' + isoWeek(addDays(pv.week, -7)) + ' werden in diese Woche kopiert, nur in leere Felder. Urlaub und Krankenstand werden nicht kopiert.', 'Übernehmen', function () {
+      rpc('chef_plan_copy', { p_week: pv.week }).then(function (r) { toast(r.count ? plural(r.count, 'Feld', 'Felder') + ' übernommen' : 'Nichts zu übernehmen'); planStale(); loadPlan(); loadOverviewQuiet(); }).catch(function (e) { toast(e.message); });
+    });
+    return;
+  }
+  if (a === 'pv-notify') {
+    var n = pv.data.employees.filter(function (e) { return e.changed; });
+    confirmDlg('Mitarbeiter benachrichtigen?', n.map(function (e) { return e.name; }).join(', ') + ' ' + (n.length === 1 ? 'bekommt' : 'bekommen') + ' eine Push-Nachricht mit den Diensten der nächsten zwei Wochen.', 'Senden', function () {
+      rpc('chef_plan_notify').then(function (r) {
+        toast(r.messages ? 'Gesendet an ' + plural(r.employees, 'Person', 'Personen') : 'Erledigt. Keine der Personen hat Benachrichtigungen eingeschaltet.');
+        planStale(); loadPlan();
+      }).catch(function (e) { toast(e.message); });
+    });
+    return;
+  }
+  if (a === 'pv-people') { planPeopleDlg(); return; }
+  if (a === 'pv-print') {
+    document.body.classList.add(pv.mode === 'week' ? 'print-plan' : 'print-cal');
+    setTimeout(function () { window.print(); document.body.classList.remove('print-plan', 'print-cal'); }, 50);
+  }
+}
+
+/* ================================================================ Chef: Heute, Urlaubsanträge, Krankmeldungen */
+function todayPanel(d) {
+  var td = d.today, E = {}, P = {}, rows = [], order = { dienst: 0, geplant: 1, fertig: 2, ks: 3, u: 4, za: 5 };
+  (d.today_entries || []).forEach(function (x) { if (x.date === td) E[x.employee_id] = x; });
+  (d.today_plan || []).forEach(function (p) { P[p.employee_id] = p; });
+  var nowMin = (function () { var n = new Date(); return n.getHours() * 60 + n.getMinutes(); })();
+  d.employees.forEach(function (e) {
+    if (!e.active) return;
+    var x = E[e.id], p = P[e.id], s = null;
+    if (x && x.kind === 'w' && !x.bis) s = ['dienst', 'im Dienst seit ' + x.von];
+    else if (x && x.kind === 'w') s = ['fertig', 'war da ' + x.von + '–' + x.bis];
+    else if (x && x.kind !== 'f') s = [x.kind, KIND[x.kind]];
+    else if (!x && p && p.code === 'w') s = ['geplant', 'geplant' + (p.von ? ' ab ' + p.von : '') + (p.note ? ' · ' + p.note : '') + ' · noch nicht eingetragen', p.von && toMin(p.von) + 30 < nowMin];
+    if (s) rows.push({ e: e, s: s });
+  });
+  rows.sort(function (a, b) { return order[a.s[0]] - order[b.s[0]] || a.e.name.localeCompare(b.e.name); });
+  var c = {}; rows.forEach(function (r) { c[r.s[0]] = (c[r.s[0]] || 0) + 1; });
+  var sum = [[c.dienst, 'im Dienst'], [c.geplant, 'geplant'], [c.fertig, 'fertig'], [c.ks, 'krank'], [(c.u || 0) + (c.za || 0), 'Urlaub/ZA']]
+    .filter(function (x) { return x[0]; }).map(function (x) { return '<b>' + x[0] + '</b> ' + x[1]; }).join(' · ');
+  var h = '<section class="panel"><h2>Heute · ' + esc(fmtDay(td)) + infoI('t_heute') + '</h2>';
+  if (!rows.length) return h + '<p class="muted">Für heute ist niemand geplant oder eingetragen.</p></section>';
+  return h + '<p class="small">' + sum + '</p><div class="list today-list">' + rows.map(function (r) {
+    return '<div><span class="name"><b>' + esc(r.e.name) + '</b></span><span class="chip st-' + r.s[0] + (r.s[2] ? ' late' : '') + '">' + esc(r.s[1]) + '</span></div>';
+  }).join('') + '</div></section>';
+}
+function leavePendingPanel(d) {
+  var h = '<section class="panel"><h2>Urlaubsanträge' + infoI('t_urlaub') + '</h2>';
+  if (!d.leave_pending.length) h += '<p class="muted">Keine offenen Urlaubsanträge.</p>';
+  else h += '<div>' + d.leave_pending.map(function (r) {
+    var k = r.chk || {}, word = r.kind === 'u' ? 'Urlaub' : 'Guttage';
+    return '<div class="req"><div class="what"><b>' + esc(empName(r.employee_id)) + ' · ' + esc(LKIND[r.kind]) + '</b>' +
+      '<span class="cmp"><b>' + esc(rangeText(r.from, r.to)) + '</b>' + (k.counted != null ? ' · zählt ' + esc(daysText(k.counted)) + ' · ' + word + ' danach ' + esc(daysText(k.left_after)) : '') + '</span>' +
+      (r.note ? '<span class="note">„' + esc(r.note) + '“</span>' : '') + '<span class="small muted">beantragt am ' + esc(stamp(r.created_at)) + '</span></div>' +
+      '<div class="acts"><button class="btn sm danger" data-lreject="' + r.id + '">Ablehnen</button><button class="btn sm primary" data-lapprove="' + r.id + '">Genehmigen</button></div></div>';
+  }).join('') + '</div>';
+  return h + '</section>';
+}
+function sickPanel(d) {
+  if (!d.sick_new.length) return '';
+  return '<section class="panel"><h2>Neue Krankmeldungen' + infoI('t_krank') + '</h2><div class="list">' + d.sick_new.map(function (s) {
+    return '<div><span class="name"><b>' + esc(empName(s.employee_id)) + '</b><small>für ' + esc(fmtDay(s.day)) + ' · gesendet ' + esc(stamp(s.created_at)) + '</small></span><button class="btn sm primary" data-sick="' + s.id + '">Ansehen</button></div>';
+  }).join('') + '</div></section>';
+}
+function decideLeave(id, approve) {
+  var r = st.ov.leave_pending.filter(function (x) { return x.id === id; })[0]; if (!r) return;
+  openDlg('<form class="stack" id="ldform"><h2>' + (approve ? 'Urlaub genehmigen' : 'Urlaub ablehnen') + '</h2>' +
+    '<p><b>' + esc(empName(r.employee_id)) + '</b>, ' + esc(LKIND[r.kind]) + '<br>' + esc(rangeText(r.from, r.to)) + '</p>' +
+    (approve ? '<p class="small muted">Die Tage kommen in den Dienstplan und in die Stundenliste. Feiertage und laut Plan freie Tage bleiben frei.</p>' : '') +
+    '<label class="lbl">Notiz an den Mitarbeiter (freiwillig)<textarea id="ld-note" maxlength="300"></textarea></label><p class="err" id="ld-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn grow ' + (approve ? 'primary' : 'danger') + '">' + (approve ? 'Genehmigen' : 'Ablehnen') + '</button></div></form>');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('ldform').onsubmit = function (ev) {
+    ev.preventDefault(); var b = ev.target.querySelector('button.grow:last-child'); b.disabled = true;
+    rpc('chef_leave_decide', { p_id: id, p_approve: approve, p_note: document.getElementById('ld-note').value }).then(function (x) {
+      if (!x.ok) { b.disabled = false; document.getElementById('ld-err').textContent = x.error; return; }
+      closeDlg(); toast(x.warning || (approve ? 'Genehmigt' : 'Abgelehnt')); planStale(); loadOverview();
+    }).catch(function (x) { b.disabled = false; document.getElementById('ld-err').textContent = x.message; });
+  };
+}
+function b64Blob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
+function sickView(id) {
+  openDlg('<div class="stack"><h2>Krankmeldung</h2>' + spinner() + '</div>');
+  rpc('chef_sick_note', { p_id: id }).then(function (r) {
+    if (!r.ok) { closeDlg(); toast(r.error); return; }
+    var url = URL.createObjectURL(b64Blob(r.data, r.mime)), ext = r.mime === 'application/pdf' ? 'pdf' : 'jpg';
+    var fname = 'Krankmeldung_' + r.employee.replace(/[^A-Za-z0-9ÄÖÜäöüß_-]+/g, '_') + '_' + r.day + '.' + ext;
+    openDlg('<div class="stack"><h2>Krankmeldung</h2><p><b>' + esc(r.employee) + '</b> · für ' + esc(fmtDayLong(r.day)) + '<br><span class="small muted">gesendet ' + esc(stamp(r.created_at)) + '</span></p>' +
+      (r.mime === 'application/pdf' ? '<p><a class="btn primary" href="' + url + '" target="_blank" rel="noopener">PDF öffnen</a></p>' : '<img class="sickimg" src="' + url + '" alt="Krankmeldung">') +
+      '<div class="row"><a class="btn grow" href="' + url + '" download="' + esc(fname) + '">Herunterladen</a><button class="btn danger grow" data-d="del">Löschen</button><button class="btn primary grow" data-d="no">Schließen</button></div></div>');
+    dlg.onclick = function (ev) {
+      var b = ev.target.closest('[data-d]'); if (!b) return;
+      if (b.getAttribute('data-d') === 'no') { closeDlg(); URL.revokeObjectURL(url); loadOverview(); }
+      else confirmDlg('Krankmeldung löschen?', 'Die Datei ist danach weg. Vorher herunterladen, falls sie aufgehoben werden muss.', 'Löschen', function () {
+        act(rpc('chef_sick_note_delete', { p_id: id }), 'Gelöscht'); URL.revokeObjectURL(url);
+      }, true);
+    };
+  }).catch(function (x) { closeDlg(); toast(x.message); });
+}
+
+/* ================================================================ Excel-Datei (xlsx) ohne Zusatzbibliothek
+   Ein xlsx ist ein ZIP mit XML-Dateien. Gespeichert wird unkomprimiert, das reicht für ein paar hundert Zeilen. */
+var CRC_T = (function () { var t = [], c, n, k; for (n = 0; n < 256; n++) { c = n; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { var c = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {
+  var enc = new TextEncoder(), parts = [], central = [], off = 0, now = new Date();
+  var dt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF, dd = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  function hdr(size) { return new DataView(new ArrayBuffer(size)); }
+  files.forEach(function (f) {
+    var name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
+    var l = hdr(30); l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint16(8, 0, true);
+    l.setUint16(10, dt, true); l.setUint16(12, dd, true); l.setUint32(14, crc, true); l.setUint32(18, data.length, true); l.setUint32(22, data.length, true);
+    l.setUint16(26, name.length, true); l.setUint16(28, 0, true);
+    parts.push(new Uint8Array(l.buffer), name, data);
+    var c = hdr(46); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, dt, true); c.setUint16(14, dd, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+    c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  });
+  var csize = central.reduce(function (s, x) { return s + x.length; }, 0), e = hdr(22);
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function xEsc(s) { return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function colName(i) { var s = ''; i++; while (i) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
+// Zelle: Text, Zahl, null oder { v, s (Stil), f (Formel) }. Stile: 1 Kopf, 2 Zahl 0,00, 3 fett, 4 Datum, 5 Titel, 6 fett 0,00
+function xSheet(sh) {
+  var rows = sh.rows.map(function (r, ri) {
+    return '<row r="' + (ri + 1) + '">' + r.map(function (c, ci) {
+      if (c == null || c === '') return '';
+      var ref = colName(ci) + (ri + 1), o = typeof c === 'object' ? c : { v: c }, s = o.s ? ' s="' + o.s + '"' : '';
+      if (o.f) return '<c r="' + ref + '"' + s + '><f>' + xEsc(o.f) + '</f>' + (typeof o.v === 'number' ? '<v>' + o.v + '</v>' : '') + '</c>';
+      if (typeof o.v === 'number' && isFinite(o.v)) return '<c r="' + ref + '"' + s + '><v>' + o.v + '</v></c>';
+      return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' + xEsc(o.v) + '</t></is></c>';
+    }).join('') + '</row>';
+  }).join('');
+  var fr = sh.freeze ? '<sheetViews><sheetView workbookViewId="0"><pane xSplit="' + (sh.freezeCol || 0) + '" ySplit="' + sh.freeze + '" topLeftCell="' + colName(sh.freezeCol || 0) + (sh.freeze + 1) + '" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' : '';
+  var cols = sh.widths ? '<cols>' + sh.widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>' : '';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    fr + cols + '<sheetData>' + rows + '</sheetData>' + (sh.landscape ? '<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/>' : '') + '</worksheet>';
+}
+function buildXlsx(sheets) {
+  var ns = 'http://schemas.openxmlformats.org/', files = [];
+  files.push({ name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="' + ns + 'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+    sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
+  files.push({ name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships"><Relationship Id="rId1" Type="' + ns + 'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+  files.push({ name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="' + ns + 'spreadsheetml/2006/main" xmlns:r="' + ns + 'officeDocument/2006/relationships"><sheets>' +
+    sheets.map(function (s, i) { return '<sheet name="' + xEsc(s.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
+  files.push({ name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="' + ns + 'package/2006/relationships">' +
+    sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + ns + 'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+    '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + ns + 'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' });
+  files.push({ name: 'xl/styles.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="' + ns + 'spreadsheetml/2006/main">' +
+    '<numFmts count="2"><numFmt numFmtId="164" formatCode="0.00"/><numFmt numFmtId="165" formatCode="dd.mm.yyyy"/></numFmts>' +
+    '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE9F0E3"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>' +
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
+    '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
+  sheets.forEach(function (s, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: xSheet(s) }); });
+  return zipStore(files);
+}
+function xDate(k) { var p = parts(k); return (Date.UTC(p[0], p[1] - 1, p[2]) - Date.UTC(1899, 11, 30)) / 864e5; }
+function hrs(min) { return Math.round(min / 60 * 100) / 100; }
+// Nachtstunden 22:00–06:00 eines Dienstes (ohne Pausenabzug)
+function nightMin(x) {
+  if (!x || x.kind !== 'w' || !x.von || !x.bis) return 0;
+  var a = toMin(x.von), b = toMin(x.bis); if (b <= a) b += 1440;
+  return [[0, 360], [1320, 1800], [2760, 2880]].reduce(function (s, w) { return s + Math.max(0, Math.min(b, w[1]) - Math.max(a, w[0])); }, 0);
+}
+function exportXlsx() {
+  var d = st.ov, S = sums(d), H = holidays(st.y), pre = ymd(st.y, st.m, 1).slice(0, 8), mn = MON[st.m - 1] + ' ' + st.y, n = daysIn(st.y, st.m);
+  var byEmp = {}; d.entries.forEach(function (x) { if (x.date.slice(0, 8) === pre) (byEmp[x.employee_id] = byEmp[x.employee_id] || []).push(x); });
+  var emps = d.employees.filter(function (e) { return e.active || hasMonth(S[e.id]); });
+  var conf = d.confirms || {};
+  // Blatt 1: Lohnverrechnung (eine Zeile pro Person)
+  var head = ['Mitarbeiter', 'Benutzername', 'Eintritt', 'Tage/Woche', 'Std./Woche', 'Arbeitstage', 'Arbeitsstunden', 'davon Sonntag (h)', 'davon Feiertag (h)', 'davon Nacht 22–6 (h)',
+    'Krankenstand Tage', 'Krankenstand h', 'Urlaub Tage', 'Urlaub h', 'ZA Tage', 'ZA h', 'Ist gesamt (h)', 'Soll (h)', 'Differenz (h)', 'Überstunden-Konto (h)', 'Urlaub übrig (Tage)', 'Guttage übrig', 'Dienste ohne Ende', 'Vom Mitarbeiter bestätigt'];
+  var r1 = [[{ v: 'Stundenliste Weingut Feuerwehr Wagner · ' + mn, s: 5 }], ['Erstellt am ' + stamp(new Date().toISOString()) + ' · Stunden als Dezimalzahl (7,50 = 7 Stunden 30 Minuten)'], [], head.map(function (t) { return { v: t, s: 1 }; })];
+  emps.forEach(function (e) {
+    var s = S[e.id] || calcMonth([], e, st.y, st.m), list = byEmp[e.id] || [], sun = 0, hol = 0, night = 0, cyc = cycleFor(e, ymd(st.y, st.m, 1));
+    list.forEach(function (x) { if (x.kind !== 'w' || !x.bis) return; var m = minutesOf(x); if (H[x.date]) hol += m; else if (dateObj(x.date).getDay() === 0) sun += m; night += nightMin(x); });
+    var cf = conf[e.id];
+    r1.push([e.name, e.username, e.leave && e.leave.entry_date ? { v: xDate(e.leave.entry_date), s: 4 } : '', cyc.days || '', cyc.hours || '',
+      s.workDays, { v: hrs(s.workMin), s: 2 }, { v: hrs(sun), s: 2 }, { v: hrs(hol), s: 2 }, { v: hrs(night), s: 2 },
+      s.ks, { v: hrs(s.ksMin), s: 2 }, s.u, { v: hrs(s.uMin), s: 2 }, s.za, { v: hrs(s.zaMin), s: 2 }, { v: hrs(s.total), s: 2 },
+      s.noCycle ? '' : { v: hrs(s.soll), s: 2 }, s.noCycle || s.phase === 'future' ? '' : { v: hrs(s.diff), s: 2 },
+      s.ot && !s.ot.no_cycle ? { v: hrs(s.ot.balance_min), s: 2 } : '', e.leave ? +e.leave.u_left : '', e.leave ? +e.leave.za_left : '', s.open || '',
+      cf ? stamp(cf.at) + (cf.changed ? ' (danach geändert)' : '') : 'nein']);
+  });
+  var last = r1.length, first = 5;
+  if (emps.length) r1.push([{ v: 'Summe', s: 3 }, '', '', '', ''].concat([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(function (ci) {
+    var col = colName(ci), sty = [5, 10, 12, 14].indexOf(ci) >= 0 ? 3 : 6;
+    return { f: 'SUM(' + col + first + ':' + col + last + ')', s: sty };
+  })));
+  r1.push([]); r1.push(['Hinweise: Sonntags- und Feiertagsstunden zählen Dienste, die an diesem Tag beginnen. Nachtstunden ohne Pausenabzug. Krankenstand, Urlaub und ZA mit den Stunden laut Arbeitszyklus.']);
+  r1.push(['Soll = Wochenstunden × Kalendertage ÷ 7. Differenz im laufenden Monat bis heute. Überstunden-Konto: Stand Monatsende (bzw. heute) inklusive Buchungen.']);
+  // Blatt 2: Einzelaufstellung
+  var r2 = [['Mitarbeiter', 'Datum', 'Tag', 'Art', 'von', 'bis', 'Pause (min)', 'Stunden', 'Nacht 22–6 (h)', 'Feiertag', 'Sonntag'].map(function (t) { return { v: t, s: 1 }; })];
+  emps.forEach(function (e) {
+    var cr = S[e.id] ? S[e.id].credit : {};
+    (byEmp[e.id] || []).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
+      var h2 = x.kind === 'w' && x.bis ? hrs(minutesOf(x)) : (x.kind === 'ks' || x.kind === 'u' || x.kind === 'za') ? hrs(+cr[x.date] || 0) : '';
+      r2.push([e.name, { v: xDate(x.date), s: 4 }, WD[dateObj(x.date).getDay()], KIND[x.kind] + (x.kind === 'w' && !x.bis ? ' (Ende fehlt)' : ''), x.von || '', x.bis || '',
+        x.kind === 'w' ? x.pause : '', h2 === '' ? '' : { v: h2, s: 2 }, x.kind === 'w' && x.bis ? { v: hrs(nightMin(x)), s: 2 } : '', H[x.date] || '', dateObj(x.date).getDay() === 0 ? 'ja' : '']);
+    });
+  });
+  // Blatt 3: Monatsübersicht wie ein Kalender (Stunden oder Kürzel)
+  var r3 = [[{ v: 'Mitarbeiter', s: 1 }]], i;
+  for (i = 1; i <= n; i++) { var k = ymd(st.y, st.m, i); r3[0].push({ v: WD[dateObj(k).getDay()] + ' ' + i + (H[k] ? ' FT' : ''), s: 1 }); }
+  r3[0].push({ v: 'Summe h', s: 1 });
+  var KUR = { f: 'F', ks: 'KS', u: 'U', za: 'ZA' };
+  emps.forEach(function (e) {
+    var E = mapBy(byEmp[e.id] || []), row = [e.name];
+    for (i = 1; i <= n; i++) { var x = E[ymd(st.y, st.m, i)]; row.push(!x ? '' : x.kind === 'w' ? (x.bis ? { v: hrs(minutesOf(x)), s: 2 } : 'offen') : KUR[x.kind]); }
+    row.push({ v: hrs((S[e.id] || { total: 0 }).total), s: 6 }); r3.push(row);
+  });
+  r3.push([]); r3.push(['Zahl = gearbeitete Stunden, F = frei, KS = Krankenstand, U = Urlaub, ZA = Zeitausgleich, FT = Feiertag. Summe inklusive KS, Urlaub und ZA.']);
+  var widths3 = [24]; for (i = 0; i < n; i++) widths3.push(6.5); widths3.push(9);
+  var blob = buildXlsx([
+    { name: 'Lohnverrechnung', rows: r1, freeze: 4, freezeCol: 1, landscape: true, widths: [24, 16, 11, 9, 9, 10, 11, 10, 10, 10, 10, 10, 9, 9, 8, 8, 11, 9, 10, 12, 10, 10, 9, 22] },
+    { name: 'Einzelaufstellung', rows: r2, freeze: 1, widths: [24, 11, 5, 16, 7, 7, 9, 9, 11, 18, 8] },
+    { name: 'Kalender', rows: r3, freeze: 1, freezeCol: 1, landscape: true, widths: widths3 }
+  ]);
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'Lohnverrechnung_' + st.y + '-' + pad2(st.m) + '.xlsx';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 3000);
+  toast('Excel-Datei wird gespeichert');
 }
 
 /* Exporte */
@@ -1409,13 +2047,18 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
     if (a === 'prev') shiftMonth(-1);
     else if (a === 'next') shiftMonth(1);
     else if (a === 'install-guide') installGuide(false);
+    else if (a.indexOf('pv-') === 0) planAction(a);
+    else if (a === 'leave-req') leaveReqDlg();
+    else if (a === 'sick-add') sickDlg();
+    else if (a === 'confirm-month') confirmMonth();
+    else if (a === 'xlsx') exportXlsx();
     else if (a === 'chef-login') { st.chefMode = 'in'; sb.auth.getSession().then(function (r) { if (r.data.session) chefEnter(); else go('chef-login'); }); }
     else if (a === 'to-login') go(LS.get('device') ? 'tablet' : 'login');
     else if (a.indexOf('chefmode-') === 0) { st.chefMode = a.slice(9); render(); }
@@ -1434,13 +2077,23 @@ app.addEventListener('click', function (ev) {
     else if (a === 'dev-forget') confirmDlg('Tablet-Modus beenden?', 'Dieses Gerät zeigt dann keine Namenskacheln mehr. Das Gerät bleibt in der Liste, bis du es entfernst.', 'Beenden', function () { LS.set('device', null); st.tabletList = null; render(); });
     return;
   }
+  if ((v = t.getAttribute('data-sick'))) { sickView(v); return; }
+  if ((v = t.getAttribute('data-pc'))) { planCellDlg(v); return; }
+  if ((v = t.getAttribute('data-lapprove'))) { decideLeave(v, true); return; }
+  if ((v = t.getAttribute('data-lreject'))) { decideLeave(v, false); return; }
+  if ((v = t.getAttribute('data-lcancel'))) {
+    confirmDlg('Antrag zurückziehen?', 'Der Chef sieht den Antrag dann nicht mehr.', 'Zurückziehen', function () {
+      rpc('emp_leave_cancel', { p_token: st.emp.token, p_id: v }).then(function (r) { if (!r.ok) { toast(r.error); return; } toast('Zurückgezogen'); loadEmpMonth(); }).catch(handleErr);
+    });
+    return;
+  }
   if ((v = t.getAttribute('data-day'))) { if (st.view === 'emp') empDay(v); else if (st.view === 'chef' && st.sheetEmp) chefDay(st.sheetEmp, v); return; }
   if ((v = t.getAttribute('data-login'))) {
     var nm = t.getAttribute('data-name');
     pinPad(nm, 'Sozialversicherungsnummer eingeben (10 Ziffern)', 10, function (pin) { return empLogin(v, pin, LS.get('device')); });
     return;
   }
-  if ((v = t.getAttribute('data-tab'))) { st.tab = v; st.q = ''; render(); return; }
+  if ((v = t.getAttribute('data-tab'))) { st.tab = v; st.q = ''; if (v === 'plan') planStale(); render(); return; }
   if ((v = t.getAttribute('data-sheet'))) { st.sheetEmp = v; render(); window.scrollTo(0, 0); return; }
   if ((v = t.getAttribute('data-approve'))) { decide(v, true); return; }
   if ((v = t.getAttribute('data-reject'))) { decide(v, false); return; }
@@ -1474,9 +2127,13 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-devdel'))) { confirmDlg('Tablet entfernen?', 'Auf diesem Gerät erscheinen dann keine Namenskacheln mehr.', 'Entfernen', function () { act(rpc('chef_remove_device', { p_id: v }), 'Tablet entfernt'); }, true); return; }
 });
 app.addEventListener('keydown', function (ev) {
-  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button]')) { ev.preventDefault(); ev.target.click(); }
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('tr[role=button], td[role=button]')) { ev.preventDefault(); ev.target.click(); }
 });
-app.addEventListener('change', function (ev) { saveDraft(ev.target); });
+app.addEventListener('change', function (ev) {
+  var pd = ev.target.closest && ev.target.closest('#pv-def');
+  if (pd) { var v0 = timeVal(pd); rpc('chef_plan_default', { p_von: v0 || null }).then(function () { toast(v0 ? 'Beginn ' + v0 + ' gespeichert' : 'Kein Standard-Beginn'); planStale(); loadPlan(); }).catch(function (e) { toast(e.message); }); return; }
+  saveDraft(ev.target);
+});
 app.addEventListener('input', function (ev) {
   if (ev.target.id === 'search') { st.q = ev.target.value; render(); }
   else if (ev.target.id === 'add-name') {
@@ -1523,7 +2180,7 @@ app.addEventListener('submit', function (ev) {
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible' && !dlg.open) {
     if (st.view === 'emp' && st.emp) loadEmpMonth();
-    else if (st.view === 'chef') loadOverview();
+    else if (st.view === 'chef') { loadOverview(); if (st.tab === 'plan') { planStale(); loadPlan(); } }
   }
 });
 
