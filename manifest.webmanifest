@@ -1,6 +1,6 @@
 {
   "name": "Stundenliste – Weingut Feuerwehr Wagner",
-  "short_name": "Stunden",
+  "short_name": "Stundenliste",
   "description": "Arbeitszeiten eintragen, Tages- und Monatssummen, Freigaben durch den Chef.",
   "lang": "de",
   "start_url": "./",
