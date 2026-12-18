@@ -118,7 +118,7 @@ function calcMonth(entries, emp, y, m) {
   r.soll = Math.round(r.soll); r.sollToDate = Math.round(r.sollToDate);
   r.phase = last < td ? 'past' : first > td ? 'future' : 'current';
   r.istToDate = r.phase === 'current' ? istUpTo(r, entries, pre, td) : r.total;
-  // Tage: Soll-Arbeitstage = Kalendertage × Arbeitstage pro Woche ÷ 7; Ist-Tage = Dienste plus gerechnete KS/Urlaub/ZA-Tage
+  // Tage: Soll-Arbeitstage = Kalendertage × Arbeitstage pro Woche ÷ 7; Ist-Tage = Dienste plus gerechnete KR/Urlaub/ZA-Tage
   r.sollWorkDays = r.sollDays * (base.days || 0) / 7; r.sollWorkDaysToDate = r.sollDaysToDate * (base.days || 0) / 7;
   r.istDays = r.workDays + r.leaveDays;
   r.diff = r.phase === 'current' ? r.istToDate - r.sollToDate : r.total - r.soll;
@@ -619,7 +619,7 @@ var HELP = {
   p_gt: ['plan', 'GT (Guttage)', 'Guttage bzw. Zeitausgleich, die die Person heute noch übrig hat.'],
   p_von: ['plan', 'Beginn im Plan', 'Steht bei „X“ eine Uhrzeit, ist sie beim Eintragen schon als Beginn ausgefüllt. Ohne Uhrzeit gilt der Standard-Beginn unter dem Plan (falls gesetzt).'],
   p_default: ['plan', 'Beginnzeiten', 'Pro Abteilung und Wochentag, z. B. Buffet Mo–Sa 14:00, So 12:00. Wenn du eine Zelle auf X setzt, ist dieser Beginn schon eingetragen. Du kannst ihn dort jederzeit ändern. Leer lassen, wo der Beginn wechselt (z. B. Wochenende oder Feiertage), dann wählst du ihn jedes Mal selbst. Für Feiertage gibt es eine eigene Zeile, sie geht vor dem Wochentag. In der Ansicht „Alle“ gilt die erste Abteilung der Person, sonst die Zeiten unter „Alle“.'],
-  p_plan: ['plan', 'Wochenplan', 'Zelle antippen: X = Dienst (mit Beginn und Notiz, z. B. Buffet), FREI, U = Urlaub, GT = Guttag, KS = Krankenstand. FREI, U, GT und KS stehen sofort in der Stundenliste der Person. „Vorwoche übernehmen“ kopiert Dienste und freie Tage in leere Felder. „Mitarbeiter benachrichtigen“ schickt allen mit Änderungen eine Push-Nachricht mit ihren nächsten Diensten.'],
+  p_plan: ['plan', 'Wochenplan', 'Zelle antippen: X = Dienst (mit Beginn und Notiz, z. B. Buffet), FREI, U = Urlaub, GT = Guttag, KR = Krankenstand. FREI, U, GT und KR stehen sofort in der Stundenliste der Person. „Vorwoche übernehmen“ kopiert Dienste und freie Tage in leere Felder. „Mitarbeiter benachrichtigen“ schickt allen mit Änderungen eine Push-Nachricht mit ihren nächsten Diensten.'],
   p_cal: ['plan', 'Urlaubskalender', 'Ein Monat auf einen Blick: wer wann Urlaub, Guttag oder Krankenstand hat, dazu beantragter Urlaub mit „?“. Unten steht, wie viele an jedem Tag fehlen.'],
   m_arbeitstage: ['mon', 'Arbeitstage', 'Tage mit abgeschlossenem Dienst in diesem Monat.'],
   m_stunden: ['mon', 'Arbeitsstunden', 'Summe der gearbeiteten Stunden ohne Krankenstand, Urlaub und Zeitausgleich.'],
@@ -722,7 +722,7 @@ function sheetTable(entries, requests, mode, today, editable, c, extra) {
     if (SK[k]) stc += SK[k].map(function (n) { return mode === 'chef' ? '<button class="clip" data-sick="' + n.id + '" title="Krankmeldung ansehen" aria-label="Krankmeldung ansehen">' + CLIP_SVG + '</button>' : '<span class="clip" title="Krankmeldung geschickt">' + CLIP_SVG + '</span>'; }).join('');
     h += '<td class="st noprint">' + stc + '</td></tr>';
   }
-  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KS' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') +
+  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KR' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') +
     '</span></td><td class="num big">' + fmtH(c.total) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
   return h + summaryPanel(c);
 }
@@ -750,7 +750,7 @@ function viewEmp() {
   (d.sick_notes || []).forEach(function (x) { (SK[x.day] = SK[x.day] || []).push(x); });
   h += sheetTable(d.entries, d.requests, 'emp', d.today, d.editable, cm, { plan: P, sick: SK });
   h += confirmPanel(d, cm);
-  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)' + infoI('sperre') + '</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KS/Urlaub/ZA: gutgeschriebene Stunden, „–“ = zählt nicht</span></div>';
+  h += '<div class="legend noprint"><span><i style="background:var(--field)"></i>offen zum Eintragen</span><span><i style="background:var(--locked)"></i>gesperrt (Nachtrag beim Chef)' + infoI('sperre') + '</span><span><i style="background:var(--holiday)"></i>Feiertag</span><span>KR/Urlaub/ZA: gutgeschriebene Stunden, „–“ = zählt nicht</span></div>';
   return h;
 }
 
@@ -780,7 +780,7 @@ function empDay(date) {
 }
 
 /* ================================================================ Dienstplan, Urlaubsantrag, Krankmeldung, Monatsbestätigung (Mitarbeiter) */
-var PCODE = { w: 'X', f: 'FREI', u: 'U', za: 'GT', ks: 'KS' };
+var PCODE = { w: 'X', f: 'FREI', u: 'U', za: 'GT', ks: 'KR' };
 var PNAME = { w: 'Dienst', f: 'Frei', u: 'Urlaub', za: 'Guttag', ks: 'Krankenstand' };
 function planText(p, long) {
   if (!p) return '';
@@ -1453,7 +1453,7 @@ function chefMonth(d) {
   var S = sums(d), tot = 0, q = st.q.toLowerCase();
   var emps = d.employees.filter(function (e) { return (e.active || hasMonth(S[e.id])) && (!q || e.name.toLowerCase().indexOf(q) >= 0); });
   var h = '<div class="row between monthbar">' + monthNav() + '<input type="search" id="search" class="grow noprint" style="max-width:260px" placeholder="Mitarbeiter suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>';
-  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KS' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th>Bestätigt' + infoI('m_best') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
+  h += '<div class="tablewrap"><table class="clickrows"><thead><tr><th>Mitarbeiter</th><th class="num">Arbeitstage' + infoI('m_arbeitstage') + '</th><th class="num">Arbeits&shy;stunden' + infoI('m_stunden') + '</th><th class="num">Feiertage gearb.' + infoI('feiertage') + '</th><th class="num">KR' + infoI('ks') + '</th><th class="num">Urlaub' + infoI('urlaub') + '</th><th class="num">ZA' + infoI('za') + '</th><th class="num">Ist' + infoI('ist') + '</th><th class="num">Soll' + infoI('soll') + '</th><th class="num">Differenz' + infoI('differenz') + '</th><th class="num">Überstd.-Konto' + infoI('ot') + '</th><th>Bestätigt' + infoI('m_best') + '</th><th class="noprint">Letzter Eintrag' + infoI('m_letzter') + '</th></tr></thead><tbody>';
   if (!emps.length) h += '<tr><td colspan="13" class="muted">Keine Mitarbeiter.</td></tr>';
   var CF = d.confirms || {};
   var cur = false;
@@ -1470,7 +1470,7 @@ function chefMonth(d) {
   });
   h += '</tbody><tfoot><tr><td colspan="7">Alle zusammen</td><td class="num big">' + fmtH(tot) + ' h</td><td colspan="4"></td><td class="noprint"></td></tr></tfoot></table></div>';
   h += '<p class="muted small noprint">Soll: Wochenstunden × Kalendertage ÷ 7, Feiertage senken das Soll nicht. ' + (cur ? '* Im laufenden Monat: Differenz bis heute. ' : '') + 'Überstunden-Konto: Stand am Monatsende (bzw. heute) inklusive Buchungen.</p>';
-  h += '<p class="muted small noprint">In Klammern die Stunden. KS, Urlaub und Zeitausgleich (ZA) mit gutgeschriebenen Stunden laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).</p>';
+  h += '<p class="muted small noprint">In Klammern die Stunden. KR, Urlaub und Zeitausgleich (ZA) mit gutgeschriebenen Stunden laut Arbeitszyklus (höchstens so viele Tage pro Woche wie im Zyklus).</p>';
   h += '<p class="muted small noprint">Zeile antippen für die Tagesliste. Dort kann der Chef jeden Tag ändern, auch gesperrte.</p>';
   h += '<div class="row noprint"><button class="btn primary" data-act="xlsx">Excel für die Lohnverrechnung</button><button class="btn" data-act="csv">CSV-Datei</button><button class="btn" data-act="print">Drucken</button></div>';
   h += '<p class="muted small noprint">Die Excel-Datei hat drei Blätter: eine Zeile pro Person mit allen Summen (inklusive Sonntags-, Feiertags- und Nachtstunden), alle Einträge einzeln und eine Kalenderansicht.' + infoI('export') + '</p>';
@@ -1761,7 +1761,7 @@ function planWeek(d, pv) {
     '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
   var tdp = pvDept(d), tt = tdp ? tdp.times : d.default_times;
   h += '<div class="row noprint ptimes"><span class="small"><b>Beginn bei X' + (tdp ? ' (' + esc(tdp.name) + ')' : '') + ':</b> ' + esc(fmtTimes(tt)) + infoI('p_default') + '</span><button class="btn sm" data-act="pv-times">Beginnzeiten ändern</button></div>';
-  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KS (Krankenstand) stehen sofort in der Stundenliste der Person. FT = Feiertag ohne Eintrag. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
+  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KR (Krankenstand) stehen sofort in der Stundenliste der Person. FT = Feiertag ohne Eintrag. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
     (hidden ? ' ' + plural(hidden, 'Mitarbeiter ist', 'Mitarbeiter sind') + ' ausgeblendet („Mitarbeiter & Farben“).' : '') + '</p>';
   return h;
 }
@@ -1787,7 +1787,7 @@ function planCal(d, pv) {
     return '<th class="' + (hol ? 'hol' : wd === 0 || wd === 6 ? 'we' : '') + (k === td ? ' today' : '') + '" title="' + esc(fmtDayLong(k) + (hol ? ', ' + hol : '')) + '">' + WD[wd].charAt(0) + '<small>' + (+k.slice(8)) + '</small></th>';
   }).join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="' + (n + 1) + '" class="muted">In diesem Monat ist niemand abwesend.</td></tr>') + '</tbody>' +
     '<tfoot><tr><th class="pn">Abwesend</th>' + cnt.map(function (c) { return '<td>' + (c || '') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
-  h += '<div class="legend"><span><i class="c-u"></i>U Urlaub</span><span><i class="c-za"></i>GT Guttag/Zeitausgleich</span><span><i class="c-ks"></i>KS Krankenstand</span><span><i class="c-req"></i>? beantragt, noch nicht genehmigt</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
+  h += '<div class="legend"><span><i class="c-u"></i>U Urlaub</span><span><i class="c-za"></i>GT Guttag/Zeitausgleich</span><span><i class="c-ks"></i>KR Krankenstand</span><span><i class="c-req"></i>? beantragt, noch nicht genehmigt</span><span><i style="background:var(--holiday)"></i>Feiertag</span></div>';
   h += '<p class="muted small noprint">Es erscheinen nur Personen' + (dp ? ' aus „' + esc(dp.name) + '“' : '') + ', die in diesem Monat abwesend sind. Urlaubsanträge genehmigst du im Reiter „Zu erledigen“.' + infoI('p_cal') + '</p>';
   h += '<div class="row noprint"><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
   return h;
@@ -1854,7 +1854,7 @@ function planCellDlg(key) {
   var cur = p ? p.code : 'w', last = addDays(st.pv.week, 6), hn = isHoliday(day);
   var dv = p && p.code === 'w' ? null : planDefault(d, empId, day), von0 = p && p.code === 'w' ? p.von : dv && dv[0];
   openDlg('<form id="pcform" class="stack" novalidate><h2>' + esc(e.name) + '</h2><p class="muted">' + esc(fmtDayLong(day)) + (hn ? ' · Feiertag: ' + esc(hn) : '') + '</p>' +
-    '<div class="seg pcseg" role="radiogroup" aria-label="Plan für diesen Tag">' + [['w', 'X', 'Dienst'], ['f', 'FREI', 'frei'], ['u', 'U', 'Urlaub'], ['za', 'GT', 'Guttag'], ['ks', 'KS', 'krank'], ['', '–', 'leer']].map(function (o) {
+    '<div class="seg pcseg" role="radiogroup" aria-label="Plan für diesen Tag">' + [['w', 'X', 'Dienst'], ['f', 'FREI', 'frei'], ['u', 'U', 'Urlaub'], ['za', 'GT', 'Guttag'], ['ks', 'KR', 'krank'], ['', '–', 'leer']].map(function (o) {
       return '<label><input type="radio" name="pk" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>';
     }).join('') + '</div>' +
     '<div id="pc-w" class="stack"><div class="lbl">Beginn (freiwillig)' + infoI('p_von') + timeSel('pc-von', von0, 'Beginn') + '</div>' +
@@ -2316,13 +2316,13 @@ function exportXlsx() {
   var r3 = [[{ v: 'Mitarbeiter', s: 1 }]], i;
   for (i = 1; i <= n; i++) { var k = ymd(st.y, st.m, i); r3[0].push({ v: WD[dateObj(k).getDay()] + ' ' + i + (H[k] ? ' FT' : ''), s: 1 }); }
   r3[0].push({ v: 'Summe h', s: 1 });
-  var KUR = { f: 'F', ks: 'KS', u: 'U', za: 'ZA' };
+  var KUR = { f: 'F', ks: 'KR', u: 'U', za: 'ZA' };
   emps.forEach(function (e) {
     var E = mapBy(byEmp[e.id] || []), row = [e.name];
     for (i = 1; i <= n; i++) { var x = E[ymd(st.y, st.m, i)]; row.push(!x ? '' : x.kind === 'w' ? (x.bis ? { v: hrs(minutesOf(x)), s: 2 } : 'offen') : KUR[x.kind]); }
     row.push({ v: hrs((S[e.id] || { total: 0 }).total), s: 6 }); r3.push(row);
   });
-  r3.push([]); r3.push(['Zahl = gearbeitete Stunden, F = frei, KS = Krankenstand, U = Urlaub, ZA = Zeitausgleich, FT = Feiertag. Summe inklusive KS, Urlaub und ZA.']);
+  r3.push([]); r3.push(['Zahl = gearbeitete Stunden, F = frei, KR = Krankenstand, U = Urlaub, ZA = Zeitausgleich, FT = Feiertag. Summe inklusive KR, Urlaub und ZA.']);
   var widths3 = [24]; for (i = 0; i < n; i++) widths3.push(6.5); widths3.push(9);
   var blob = buildXlsx([
     { name: 'Lohnverrechnung', rows: r1, freeze: 4, freezeCol: 1, landscape: true, widths: [24, 16, 11, 9, 9, 10, 11, 10, 10, 10, 10, 10, 9, 9, 8, 8, 11, 9, 10, 12, 10, 10, 9, 22] },
@@ -2354,7 +2354,7 @@ function exportCsv() {
     });
   });
   rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, 'Arbeitszyklus', 'Arbeitstage', 'Arbeitsstunden', 'Feiertage gearbeitet', 'Feiertagsstunden',
-    'KS-Tage', 'KS-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Ist-Stunden', 'Soll-Stunden', 'Differenz', 'Überstunden-Konto', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
+    'KR-Tage', 'KR-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Ist-Stunden', 'Soll-Stunden', 'Differenz', 'Überstunden-Konto', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
   d.employees.forEach(function (e) {
     var s = S[e.id]; if (!hasMonth(s) && !e.active) return; s = s || calcMonth([], e, st.y, st.m);
     rows.push([e.name, cycleText(e), s.workDays, fmtH(s.workMin), s.holDays, fmtH(s.holMin), s.ks, fmtH(s.ksMin), s.u, fmtH(s.uMin), s.za, fmtH(s.zaMin), fmtH(s.total),
