@@ -67,7 +67,7 @@ Neben fast jedem Feld steht ein graues **i**-Symbol. Maus darüber halten oder a
 ## Regeln im Alltag
 
 - Ein Tag kann bis zum **Folgetag 10:00 Uhr** eingetragen und geändert werden. Ein Dienst von 16:00 bis 02:00 zählt zum Tag, an dem er beginnt.
-- Danach ist der Tag gesperrt. Der Mitarbeiter tippt den Tag an und schickt einen **Nachtrag** mit Begründung. Der Chef gibt ihn unter **Zu erledigen** frei oder lehnt ihn ab.
+- Danach ist der Tag gesperrt. Der Mitarbeiter tippt den Tag an und schickt einen **Nachtrag** mit Begründung. Der Chef gibt ihn unter **Zu erledigen** frei oder lehnt ihn ab. Sind mehrere offen, gibt **Alle freigeben** alle auf einmal frei (vorher einzelne ablehnen, wenn etwas nicht stimmt).
 - Unter **Zu erledigen** stehen außerdem Dienste ohne Ende (Beginn eingetragen, Ende fehlt, Tag schon gesperrt), gesperrte Konten und neue Chef-Konten.
 - Falsche PIN: nach 5 Fehlversuchen 15 Minuten Sperre, nach 10 bleibt das Konto gesperrt, bis ein Chef die Sperre aufhebt.
 - Chefs können in der Tagesliste jedes Mitarbeiters jeden Tag ändern. Jede Änderung steht im Änderungsverlauf.

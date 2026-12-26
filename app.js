@@ -607,7 +607,7 @@ var HELP = {
   u_left: ['abr', 'Urlaub übrig', 'Resturlaub in Arbeitstagen, Stand heute. Im ersten halben Jahr wächst der Urlaub anteilig, danach gibt es den vollen Jahresanspruch, ab dem zweiten Jahr jeweils am Jahrestag des Eintritts. Bereits eingetragener Urlaub ist abgezogen. Mehr als übrig ist kann man nicht eintragen.'],
   za_left: ['abr', 'Zeitausgleich übrig', 'Guttage für Arbeit an Feiertagen (automatisch ab dem Stichtag, siehe „Guttag“) plus vom Chef gutgeschriebene Tage, minus die genommenen. Mehr als übrig ist kann man nicht eintragen.'],
   ot: ['abr', 'Überstunden-Konto', 'Alle monatlichen Differenzen (Ist minus Soll) seit dem Stichtag plus Buchungen vom Chef, z. B. Übertrag, Auszahlung oder Umwandlung in Zeitausgleich. Plus = Überstunden, minus = Minusstunden.'],
-  t_nachtraege: ['todo', 'Nachträge zur Freigabe', 'Mitarbeiter haben einen gesperrten Tag nachgetragen. Freigeben übernimmt die Angaben in die Liste, Ablehnen nicht. Die Notiz sieht der Mitarbeiter.'],
+  t_nachtraege: ['todo', 'Nachträge zur Freigabe', 'Mitarbeiter haben einen gesperrten Tag nachgetragen. Freigeben übernimmt die Angaben in die Liste, Ablehnen nicht. Die Notiz sieht der Mitarbeiter. Ab zwei offenen Nachträgen gibt es „Alle freigeben“: vorher einzelne ablehnen, wenn etwas nicht stimmt.'],
   t_offen: ['todo', 'Dienste ohne Ende', 'Dienste, bei denen nur der Beginn eingetragen ist und der Tag schon gesperrt ist. Mit „Ende eintragen“ ergänzt der Chef die Uhrzeit.'],
   t_gesperrt: ['todo', 'Gesperrte Konten', 'Nach zu vielen falschen PINs ist das Konto gesperrt. „Sperre aufheben“ gibt es wieder frei.'],
   t_chefs: ['todo', 'Neue Chef-Konten', 'Neu angelegte Chef-Konten warten auf Freigabe durch einen Superadmin, bevor sie etwas sehen.'],
@@ -1417,7 +1417,8 @@ function chefTodo(d) {
 
   h += '<section class="panel"><h2>Nachträge zur Freigabe' + infoI('t_nachtraege') + '</h2>';
   if (!d.pending.length) h += '<p class="muted">Keine offenen Anträge.</p>';
-  else h += '<div>' + d.pending.map(function (r) {
+  if (d.pending.length > 1) h += '<div class="row noprint" style="justify-content:flex-end;margin-bottom:8px"><button class="btn sm primary" data-approveall="1">Alle ' + d.pending.length + ' freigeben</button></div>';
+  if (d.pending.length) h += '<div>' + d.pending.map(function (r) {
     var cur = r.current;
     return '<div class="req"><div class="what"><b>' + esc(empName(r.employee_id)) + ' · ' + esc(fmtDayLong(r.date)) + '</b>' +
       '<span class="cmp">' + (cur ? '<s>' + esc(entryText(cur)) + '</s> → ' : '') + '<b>' + esc(entryText(r)) + '</b></span>' +
@@ -1520,6 +1521,41 @@ function decide(id, approve) {
       if (!res.ok) { document.getElementById('dec-err').textContent = res.error; return; }
       closeDlg(); toast(res.warning || (approve ? 'Freigegeben' : 'Abgelehnt')); loadOverview();
     }).catch(function (x) { document.getElementById('dec-err').textContent = x.message; });
+  };
+}
+
+function decideAll() {
+  var list = (st.ov.pending || []).slice(); if (!list.length) return;
+  var names = {}; list.forEach(function (r) { names[empName(r.employee_id)] = (names[empName(r.employee_id)] || 0) + 1; });
+  openDlg('<form class="stack" id="decallform"><h2>Alle ' + list.length + ' Nachträge freigeben?</h2>' +
+    '<p class="small">' + Object.keys(names).map(function (n) { return esc(n) + (names[n] > 1 ? ' (' + names[n] + ')' : ''); }).join(', ') + '</p>' +
+    '<p class="small muted">Alle Angaben werden so in die Stundenlisten übernommen, wie die Mitarbeiter sie eingetragen haben. Einzelne vorher ablehnen, wenn etwas nicht stimmt.</p>' +
+    '<label class="lbl">Notiz an alle (freiwillig)<textarea id="decall-note" maxlength="300"></textarea></label><p class="err" id="decall-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn grow primary" id="decall-go">Alle freigeben</button></div></form>');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('decallform').onsubmit = function (ev) {
+    ev.preventDefault();
+    var btn = document.getElementById('decall-go'), note = document.getElementById('decall-note').value, ok = 0, warns = [], errs = [], i = 0;
+    btn.disabled = true;
+    (function next() {
+      if (i >= list.length) {
+        closeDlg(); loadOverview();
+        var msg = ok + (ok === 1 ? ' Nachtrag freigegeben' : ' Nachträge freigegeben');
+        if (errs.length) msg += ', ' + errs.length + ' nicht (schon erledigt?)';
+        toast(warns.length ? msg + '. ' + warns.join(' ') : msg);
+        return;
+      }
+      var r = list[i++]; btn.textContent = 'Freigeben … ' + i + '/' + list.length;
+      rpc('chef_decide', { p_id: r.id, p_approve: true, p_note: note }).then(function (res) {
+        if (res.ok) { ok++; if (res.warning) warns.push(empName(r.employee_id) + ': ' + res.warning.replace(/^Freigegeben\. /, '')); }
+        else errs.push(r.id);
+        next();
+      }).catch(function (x) {
+        btn.disabled = false; btn.textContent = 'Alle freigeben';
+        document.getElementById('decall-err').textContent = 'Abgebrochen nach ' + ok + ' von ' + list.length + ': ' + x.message;
+        loadOverview();
+      });
+    })();
   };
 }
 
@@ -2390,7 +2426,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-pvn],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-pvn],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approveall],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -2441,6 +2477,7 @@ app.addEventListener('click', function (ev) {
   }
   if ((v = t.getAttribute('data-tab'))) { st.tab = v; st.q = ''; if (v === 'plan') planStale(); render(); return; }
   if ((v = t.getAttribute('data-sheet'))) { st.sheetEmp = v; render(); window.scrollTo(0, 0); return; }
+  if (t.hasAttribute('data-approveall')) { decideAll(); return; }
   if ((v = t.getAttribute('data-approve'))) { decide(v, true); return; }
   if ((v = t.getAttribute('data-reject'))) { decide(v, false); return; }
   if ((v = t.getAttribute('data-fix'))) { var p = v.split('|'); fixOpenShift(p[0], p[1]); return; }
