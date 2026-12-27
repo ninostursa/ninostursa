@@ -1998,6 +1998,17 @@ begin
   return jsonb_build_object('ok', true, 'id', nid, 'count', (fill->>'count')::int, 'free', (fill->>'free')::int);
 end $$;
 
+-- Eigene Krankmeldung ansehen (ändert nichts, „vom Chef angesehen“ bleibt wie es ist)
+create or replace function emp_sick_note(p_token text, p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); s sick_notes;
+begin
+  select * into s from sick_notes where id = p_id and employee_id = me;
+  if s.id is null then return jsonb_build_object('ok', false, 'error', 'Nicht gefunden.'); end if;
+  return jsonb_build_object('ok', true, 'mime', s.mime, 'data', encode(s.data, 'base64'), 'day', s.day,
+    'employee', (select name from employees where id = me), 'created_at', s.created_at, 'seen', s.seen_at is not null);
+end $$;
+
 create or replace function emp_sick_note_delete(p_token text, p_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
 declare me uuid := session_employee(p_token);
@@ -2068,7 +2079,7 @@ grant execute on function
   emp_cancel_request(text, uuid),
   push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text),
   emp_leave_preview(text, text, date, date), emp_leave_request(text, text, date, date, text), emp_leave_cancel(text, uuid),
-  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text, date), emp_sick_note_delete(text, uuid),
+  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text, date), emp_sick_note(text, uuid), emp_sick_note_delete(text, uuid),
   emp_team_plan(text), emp_wish_add(text, text, date, date, time, time, int[], text), emp_wish_cancel(text, uuid)
 to anon, authenticated;
 grant execute on function

@@ -622,7 +622,7 @@ var HELP = {
   e_plan: ['url', 'Dienstplan', 'Oben deine Tage der nächsten drei Wochen laut Dienstplan. Einen Tag antippen: darunter steht, wer an dem Tag mit dir im Dienst ist und ab wann, bei mehreren Abteilungen getrennt. Heute und gestern auch, wer schon eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
   e_wish: ['url', 'Dienstplanwunsch', 'Wenn du in einem Zeitraum frei brauchst, später anfangen oder früher gehen musst: Zeitraum wählen, bei Bedarf nur bestimmte Wochentage (z. B. jeden Dienstag) und eine Notiz. Der Chef sieht den Wunsch im Dienstplan und gibt dir Bescheid, ob er ihn berücksichtigt. Das ist kein Urlaub: dafür „Urlaub beantragen“. Brauchst du den Wunsch nicht mehr, tippe „Zurückziehen“ bzw. „Nicht mehr nötig“.'],
   e_leave: ['url', 'Urlaub beantragen', 'Ersten und letzten Tag wählen. Die App zeigt, wie viele Tage zählen und was danach übrig bleibt. Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht. Der Chef bekommt den Antrag. Genehmigt er ihn, steht der Urlaub in deiner Liste. Offene Anträge kannst du zurückziehen.'],
-  sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Ersten Krankenstandstag und das voraussichtliche Ende laut Krankmeldung wählen: die Tage kommen gleich als KR in deinen Dienstplan und deine Stundenliste (pro Woche so viele wie laut deinem Arbeitszyklus, der Rest FREI; Feiertage, freie Tage und schon gearbeitete Tage bleiben). Wirst du früher gesund oder dauert es länger, gib dem Chef Bescheid. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen. Das Foto wird nach 12 Monaten automatisch gelöscht.'],
+  sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Ersten Krankenstandstag und das voraussichtliche Ende laut Krankmeldung wählen: die Tage kommen gleich als KR in deinen Dienstplan und deine Stundenliste (pro Woche so viele wie laut deinem Arbeitszyklus, der Rest FREI; Feiertage, freie Tage und schon gearbeitete Tage bleiben). Wirst du früher gesund oder dauert es länger, gib dem Chef Bescheid. Mit „Ansehen“ oder der Büroklammer in deiner Monatsliste kannst du sie jederzeit wieder anschauen. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen. Das Foto wird nach 12 Monaten automatisch gelöscht.'],
   confirm: ['url', 'Monat bestätigen', 'Wenn ein Monat vorbei ist, kontrollierst du deine Liste und bestätigst sie mit einem Tipp. Das ist deine Bestätigung der Arbeitszeitaufzeichnung. Ändert sich danach noch etwas, bittet dich die App, nochmal zu bestätigen. Am 2. und 6. des Monats kommt eine Erinnerung.'],
   gearbeitet: ['abr', 'Gearbeitet', 'Anzahl der Tage mit Dienst und die Summe der Dienststunden in diesem Monat. Dienste ohne Ende sind noch nicht dabei.'],
   feiertage: ['abr', 'An Feiertagen gearbeitet', 'Nur gesetzliche Feiertage, an denen ein Dienst eingetragen ist, mit deren Stunden. Feiertage sind in der Liste gelb.'],
@@ -753,7 +753,7 @@ function sheetTable(entries, requests, mode, today, editable, c, extra) {
     if (r && r.status === 'pending') stc = '<span class="chip pending">Nachtrag offen</span>';
     else if (r && r.status === 'rejected' && mode === 'emp') stc = '<span class="chip bad">abgelehnt</span>';
     else if (mode === 'emp' && !future && !isEd) stc = LOCK_SVG;
-    if (SK[k]) stc += SK[k].map(function (n) { return mode === 'chef' ? '<button class="clip" data-sick="' + n.id + '" title="Krankmeldung ansehen" aria-label="Krankmeldung ansehen">' + CLIP_SVG + '</button>' : '<span class="clip" title="Krankmeldung geschickt">' + CLIP_SVG + '</span>'; }).join('');
+    if (SK[k]) stc += SK[k].map(function (n) { return '<button class="clip" data-sick="' + n.id + '" title="Krankmeldung ansehen" aria-label="Krankmeldung ansehen">' + CLIP_SVG + '</button>'; }).join('');
     h += '<td class="st noprint">' + stc + '</td></tr>';
   }
   h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KR' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') + (c.holPaid ? ' · ' + c.holPaid + ' FT' : '') +
@@ -1071,7 +1071,8 @@ function sickDlg(day) {
     '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" id="sk-ok" disabled>Senden</button></div>' +
     (mine.length ? '<h3 class="sub">Schon geschickt</h3><div class="list">' + mine.map(function (s) {
       return '<div><span class="name"><b>' + esc(fmtDay(s.day)) + '</b><small>gesendet ' + esc(stamp(s.created_at)) + ' · ' + (s.seen ? 'vom Chef angesehen' : 'noch nicht angesehen') + '</small></span>' +
-        (s.seen ? '' : '<button type="button" class="btn sm danger" data-skdel="' + s.id + '">Löschen</button>') + '</div>';
+        '<span class="row"><button type="button" class="btn sm" data-skview="' + s.id + '">Ansehen</button>' +
+        (s.seen ? '' : '<button type="button" class="btn sm danger" data-skdel="' + s.id + '">Löschen</button>') + '</span></div>';
     }).join('') + '</div>' : '') + '</form>');
   var inp = document.getElementById('sk-file'), pv = document.getElementById('sk-prev'), err = document.getElementById('sk-err'), ok = document.getElementById('sk-ok');
   var skd = document.getElementById('sk-day'), skt = document.getElementById('sk-to');
@@ -1092,6 +1093,8 @@ function sickDlg(day) {
   };
   dlg.onclick = function (ev) {
     if (ev.target.closest('[data-d=no]')) { closeDlg(); return; }
+    var sv = ev.target.closest('[data-skview]');
+    if (sv) { sickView(sv.getAttribute('data-skview'), function () { sickDlg(day); }); return; }
     var del = ev.target.closest('[data-skdel]');
     if (del) {
       del.disabled = true;
@@ -2367,18 +2370,20 @@ function decideLeave(id, approve) {
   };
 }
 function b64Blob(b64, mime) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: mime }); }
-function sickView(id) {
+function sickView(id, back) {
+  var emp = st.view === 'emp' && st.emp;
   openDlg('<div class="stack"><h2>Krankmeldung</h2>' + spinner() + '</div>');
-  rpc('chef_sick_note', { p_id: id }).then(function (r) {
+  (emp ? rpc('emp_sick_note', { p_token: st.emp.token, p_id: id }) : rpc('chef_sick_note', { p_id: id })).then(function (r) {
     if (!r.ok) { closeDlg(); toast(r.error); return; }
     var url = URL.createObjectURL(b64Blob(r.data, r.mime)), ext = r.mime === 'application/pdf' ? 'pdf' : 'jpg';
     var fname = 'Krankmeldung_' + r.employee.replace(/[^A-Za-z0-9ÄÖÜäöüß_-]+/g, '_') + '_' + r.day + '.' + ext;
     openDlg('<div class="stack"><h2>Krankmeldung</h2><p><b>' + esc(r.employee) + '</b> · für ' + esc(fmtDayLong(r.day)) + '<br><span class="small muted">gesendet ' + esc(stamp(r.created_at)) + '</span></p>' +
       (r.mime === 'application/pdf' ? '<p><a class="btn primary" href="' + url + '" target="_blank" rel="noopener">PDF öffnen</a></p>' : '<img class="sickimg" src="' + url + '" alt="Krankmeldung">') +
-      '<div class="row"><a class="btn grow" href="' + url + '" download="' + esc(fname) + '">Herunterladen</a><button class="btn danger grow" data-d="del">Löschen</button><button class="btn primary grow" data-d="no">Schließen</button></div></div>');
+      '<div class="row"><a class="btn grow" href="' + url + '" download="' + esc(fname) + '">Herunterladen</a>' + (emp ? '' : '<button class="btn danger grow" data-d="del">Löschen</button>') + '<button class="btn primary grow" data-d="no">' + (back ? 'Zurück' : 'Schließen') + '</button></div>' +
+      (emp ? '<p class="small muted">' + (r.seen ? 'Vom Chef angesehen.' : 'Noch nicht vom Chef angesehen.') + '</p>' : '') + '</div>');
     dlg.onclick = function (ev) {
       var b = ev.target.closest('[data-d]'); if (!b) return;
-      if (b.getAttribute('data-d') === 'no') { closeDlg(); URL.revokeObjectURL(url); loadOverview(); }
+      if (b.getAttribute('data-d') === 'no') { closeDlg(); URL.revokeObjectURL(url); if (emp) { if (back) back(); } else loadOverview(); }
       else confirmDlg('Krankmeldung löschen?', 'Die Datei ist danach weg. Vorher herunterladen, falls sie aufgehoben werden muss.', 'Löschen', function () {
         act(rpc('chef_sick_note_delete', { p_id: id }), 'Gelöscht'); URL.revokeObjectURL(url);
       }, true);
