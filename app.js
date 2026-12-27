@@ -1318,7 +1318,7 @@ function installGuide(auto) {
 function empMenu() {
   openDlg('<div class="stack"><h2>' + esc(st.emp.name) + '</h2><p class="muted small">Benutzername: ' + esc(st.emp.username) + '</p>' +
     '<div class="pushsec"><p class="lbl">Benachrichtigungen' + infoI('push') + '</p><div id="pushbox"></div></div>' +
-    '<div class="menusec">' + (devKind() !== 'desktop' && !isStandalone() ? '<button class="btn" data-d="install">App aufs Handy legen</button>' : '') + '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div></div>');
+    '<div class="menusec">' + (devKind() !== 'desktop' && !isStandalone() ? '<button class="btn" data-d="install">App aufs Handy legen</button>' : '') + '<button class="btn" data-d="help">Hilfe zu allen Feldern</button><button class="btn primary" data-d="out">Abmelden</button><button class="btn quiet" data-d="no">Schließen</button></div></div>');
   fillPushBox(document.getElementById('pushbox'));
   dlg.onclick = function (ev) {
     var b = ev.target.closest('[data-d]'); if (!b) return; var d = b.getAttribute('data-d');
@@ -1459,7 +1459,7 @@ function backupAge(d) {
 function viewChef() {
   var d = st.ov;
   var h = '<header class="top noprint"><div class="who">' + LOGO_SM + '<h1>' + (st.sheetEmp ? esc(empName(st.sheetEmp)) : 'Chef-Bereich') + '</h1></div>' +
-    '<div class="row"><button class="btn sm" data-act="refresh">Aktualisieren</button><button class="btn sm" data-act="chef-logout">Abmelden</button></div></header>';
+    '<div class="row"><button class="btn sm" data-act="refresh">Aktualisieren</button><button class="btn sm primary" data-act="chef-logout">Abmelden</button></div></header>';
   if (!d) return h + spinner();
   if (st.sheetEmp) return h + chefSheet();
   var n = todoCount(d);
