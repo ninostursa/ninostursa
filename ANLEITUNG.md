@@ -93,6 +93,7 @@ Wer z. B. von November bis März 4 Tage und sonst 5 Tage arbeitet: unter **Mitar
 ## Soll-Ist-Vergleich und Überstunden
 
 - **Soll** pro Monat: Wochenstunden × Kalendertage ÷ 7 (Gastronomie: Wochenenden zählen mit). Feiertage senken das Soll nicht. Bei 40 h und 31 Tagen: 177,14 h. Auch in Arbeitstagen angezeigt (z. B. 3 Tage pro Woche → 13,3 Tage).
+- **Feiertag bezahlt**: Ein Feiertag ohne Dienst (oder mit Frei, Urlaub oder ZA) zählt mit den Tagesstunden laut Zyklus, solange in dieser Woche (Mo–So) noch Tage laut Zyklus fehlen. Weitere Feiertage sind normale freie Tage. Bei 3 Tagen pro Woche und zwei Feiertagen: 2 Tage gearbeitet = 1 Feiertag zählt; 1 Tag gearbeitet = beide zählen; 3 Tage gearbeitet = keiner. Krankenstand, Urlaub und ZA zählen als geleistete Tage. In der Monatsliste steht so ein Tag als **Feiertag** mit seinen Stunden, in der Abrechnung als eigene Zeile. Er zählt ins Ist und ins Überstunden-Konto.
 - **Guttag für Feiertagsarbeit**: Für einen Feiertag mit eingetragenem Dienst (ab dem Stichtag) gibt es automatisch einen Tag Zeitausgleich, aber nur, wenn in dieser Woche (Mo–So) trotzdem alle Tage laut Zyklus geleistet wurden. Bei 3 Tagen pro Woche: 3 Tage gearbeitet, einer davon am Feiertag = 1 Guttag; nur 2 Tage gearbeitet = Guttag verbraucht. Krankenstand, Urlaub und Zeitausgleich in der Woche zählen als geleistete Tage.
 - **Ist**: gearbeitete Stunden plus gutgeschriebene Stunden für Krankenstand, Urlaub und Zeitausgleich.
 - **Differenz** = Ist − Soll. Im laufenden Monat wird bis heute verglichen.
@@ -184,7 +185,7 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 
 Reiter **Monat → Excel für die Lohnverrechnung** erstellt eine Excel-Datei mit drei Blättern:
 
-1. **Lohnverrechnung**: pro Person Arbeitstage und -stunden, davon Sonntag-, Feiertags- und Nachtstunden (22–6 Uhr), Krankenstand, Urlaub, Zeitausgleich, Ist, Soll, Differenz, Überstunden-Konto, Resturlaub, Guttage, offene Dienste und Monatsbestätigung, mit Summenzeile.
+1. **Lohnverrechnung**: pro Person Arbeitstage und -stunden, davon Sonntag-, Feiertags- und Nachtstunden (22–6 Uhr), Krankenstand, Urlaub, Zeitausgleich, bezahlte Feiertage, Ist, Soll, Differenz, Überstunden-Konto, Resturlaub, Guttage, offene Dienste und Monatsbestätigung, mit Summenzeile.
 2. **Einzelaufstellung**: jeder Tag jeder Person.
 3. **Kalender**: Monatsübersicht wie auf Papier.
 

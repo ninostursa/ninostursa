@@ -130,6 +130,7 @@ tfoot .big { font-family: var(--display); font-size: 1.2rem; }
 .chip.ks { background: var(--ks); color: var(--ks-ink); }
 .chip.u { background: var(--urlaub); color: var(--urlaub-ink); }
 .chip.za { background: var(--za); color: var(--za-ink); }
+.chip.hol { background: #f6edc4; color: #6b5310; }
 .chip.open, .chip.pending { background: var(--pending); color: var(--pending-ink); }
 .chip.bad { background: var(--ks); color: var(--ks-ink); }
 .chip.ok { background: var(--field); color: var(--accent); }

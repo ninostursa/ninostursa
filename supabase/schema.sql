@@ -271,7 +271,8 @@ begin
     'za_total', za + zh, 'za_hol', zh, 'za_used', zu, 'za_left', za + zh - zu, 'asof', p_asof);
 end $$;
 
--- Soll-Minuten: Wochenstunden / 7 für jeden Kalendertag ab Eintritt (Gastronomie: auch Wochenende, Feiertage senken das Soll nicht)
+-- Soll-Minuten: Wochenstunden / 7 für jeden Kalendertag ab Eintritt (Gastronomie: auch Wochenende, Feiertage senken das Soll nicht;
+-- dafür zählen freie Feiertage im Ist, siehe holiday_credit)
 create or replace function soll_minutes(p_emp uuid, p_from date, p_to date) returns int
 language sql stable set search_path = public, pg_temp as $$
   select coalesce(round(sum(cycle_hours(p_emp, g.d::date) * 60 / 7)), 0)::int
@@ -279,13 +280,33 @@ language sql stable set search_path = public, pg_temp as $$
    where e.id = p_emp and e.hours_per_week is not null
 $$;
 
--- Ist-Minuten: gearbeitete Zeit plus gutgeschriebene Krankenstands-, Urlaubs- und Zeitausgleichstage
+-- Bezahlte Feiertage: Feiertag ohne Dienst oder Krankenstand (auch frei, Urlaub oder ZA) zählt mit den Tagesstunden laut
+-- Zyklus, solange in dieser Woche (Mo–So) noch Tage laut Zyklus fehlen (Dienste und gezählte KR/U/ZA-Tage abgezogen).
+-- Weitere Feiertage sind normale freie Tage. Ab Eintritt. Muss zur Rechnung in app.js (calcMonth) passen.
+create or replace function holiday_credit(p_emp uuid, p_from date, p_to date) returns table(work_date date)
+language sql stable set search_path = public, pg_temp as $$
+  with h as (select g::date d, week_start(g::date) wk
+               from employees e, generate_series(week_start(greatest(p_from, coalesce(e.entry_date, p_from))), p_to, interval '1 day') g
+              where e.id = p_emp and e.days_per_week is not null and e.hours_per_week is not null and is_holiday(g::date)
+                and g::date >= coalesce(e.entry_date, g::date)
+                and not exists (select 1 from entries x where x.employee_id = p_emp and x.work_date = g::date and x.kind in ('w', 'ks'))),
+       r as (select h.*, row_number() over (partition by h.wk order by h.d) rn from h)
+  select r.d from r
+   where r.d >= p_from
+     and r.rn <= coalesce(cycle_days(p_emp, r.wk), 7)
+          - (select count(*) from entries x where x.employee_id = p_emp and x.kind = 'w' and x.work_date between r.wk and r.wk + 6)
+          - (select count(*) from counted_leave(p_emp, r.wk) c where c.work_date <= r.wk + 6)
+$$;
+
+-- Ist-Minuten: gearbeitete Zeit plus gutgeschriebene Krankenstands-, Urlaubs-, Zeitausgleichstage und bezahlte Feiertage
 create or replace function ist_minutes(p_emp uuid, p_from date, p_to date) returns int
 language sql stable set search_path = public, pg_temp as $$
   select (select coalesce(sum(work_minutes(x.von, x.bis, x.pause_min)), 0) from entries x
            where x.employee_id = p_emp and x.kind = 'w' and x.bis is not null and x.work_date between p_from and p_to)
        + (select coalesce(sum(round(cycle_hours(p_emp, week_start(c.work_date)) * 60 / cycle_days(p_emp, week_start(c.work_date)))), 0)
             from counted_leave(p_emp, p_from) c where c.work_date <= p_to)::int
+       + (select coalesce(sum(round(cycle_hours(p_emp, week_start(h.work_date)) * 60 / cycle_days(p_emp, week_start(h.work_date)))), 0)
+            from holiday_credit(p_emp, p_from, p_to) h)::int
 $$;
 
 -- Überstunden-Konto bis p_upto (höchstens bis heute): Ist minus Soll ab dem Stichtag plus Buchungen der Chefs

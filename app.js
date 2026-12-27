@@ -106,7 +106,34 @@ function calcMonth(entries, emp, y, m) {
       }
     }
   });
-  r.total = r.workMin + r.ksMin + r.uMin + r.zaMin;
+  // Feiertag ohne Dienst oder Krankenstand (auch frei, Urlaub oder ZA): zählt mit den Tagesstunden laut Zyklus, solange in
+  // dieser Woche (Mo–So) noch Tage laut Zyklus fehlen. Weitere Feiertage sind normale freie Tage. Nur bis heute und ab Eintritt.
+  // Muss zu holiday_credit in der Datenbank passen.
+  r.holPaid = 0; r.holPaidMin = 0; r.holCredit = {};
+  if (!r.noCycle) {
+    var tdH = curToday(), entH = emp.leave && emp.leave.entry_date, EH = mapBy(entries), seenW = {};
+    for (var hd = 1; hd <= daysIn(y, m); hd++) {
+      var hk = ymd(y, m, hd); if (!isHoliday(hk)) continue;
+      var hdt = dateObj(hk), hmon = new Date(hdt.getFullYear(), hdt.getMonth(), hdt.getDate() - (hdt.getDay() + 6) % 7);
+      var hwk = ymd(hmon.getFullYear(), hmon.getMonth() + 1, hmon.getDate()); if (seenW[hwk]) continue; seenW[hwk] = true;
+      var hcw = cycleFor(emp, hwk), hpd = hcw.days && hcw.hours ? Math.round(hcw.hours * 60 / hcw.days) : 0, hl = weeks[hwk] || [];
+      var slots = (hcw.days || 7) - hl.filter(function (x) { return x.kind === 'w' || typeof r.credit[x.date] === 'number'; }).length;
+      var nHol = 0;
+      for (var hi = 0; hi < 7 && slots > 0; hi++) {
+        var hx = new Date(hmon.getFullYear(), hmon.getMonth(), hmon.getDate() + hi), kx2 = ymd(hx.getFullYear(), hx.getMonth() + 1, hx.getDate()), ex = EH[kx2];
+        if (!isHoliday(kx2) || kx2 > tdH || (entH && kx2 < entH) || (ex && (ex.kind === 'w' || ex.kind === 'ks'))) continue;
+        slots--; nHol++;
+        if (kx2.slice(0, 8) === pre) { r.holCredit[kx2] = hpd; r.holPaid++; r.holPaidMin += hpd; }
+      }
+      // Woche durch bezahlte Feiertage voll: übrige vergangene Tage ohne Eintrag als „Frei“ anzeigen (wie oben)
+      if (nHol && hcw.days && hl.filter(function (x) { return x.kind !== 'f'; }).length + nHol >= hcw.days)
+        for (var ai = 0; ai < 7; ai++) {
+          var ax = new Date(hmon.getFullYear(), hmon.getMonth(), hmon.getDate() + ai), ak = ymd(ax.getFullYear(), ax.getMonth() + 1, ax.getDate());
+          if (ak.slice(0, 8) === pre && ak < tdH && !EH[ak] && r.holCredit[ak] == null) r.autoFree[ak] = true;
+        }
+    }
+  }
+  r.total = r.workMin + r.ksMin + r.uMin + r.zaMin + r.holPaidMin;
   // Soll: Wochenstunden / 7 für jeden Kalendertag ab Eintritt (Feiertage senken das Soll nicht). Muss zu soll_minutes passen.
   var td = curToday(), first = ymd(y, m, 1), last = ymd(y, m, daysIn(y, m)), entry = emp && emp.leave && emp.leave.entry_date;
   var spd = base.hours ? base.hours * 60 / 7 : 0;
@@ -120,7 +147,7 @@ function calcMonth(entries, emp, y, m) {
   r.istToDate = r.phase === 'current' ? istUpTo(r, entries, pre, td) : r.total;
   // Tage: Soll-Arbeitstage = Kalendertage × Arbeitstage pro Woche ÷ 7; Ist-Tage = Dienste plus gerechnete KR/Urlaub/ZA-Tage
   r.sollWorkDays = r.sollDays * (base.days || 0) / 7; r.sollWorkDaysToDate = r.sollDaysToDate * (base.days || 0) / 7;
-  r.istDays = r.workDays + r.leaveDays;
+  r.istDays = r.workDays + r.leaveDays + r.holPaid;
   r.diff = r.phase === 'current' ? r.istToDate - r.sollToDate : r.total - r.soll;
   r.ot = emp && emp.ot;
   return r;
@@ -137,6 +164,7 @@ function istUpTo(r, entries, pre, td) {
     if (x.kind === 'w' && x.bis) { sum += minutesOf(x); r.istDaysToDate++; }
     else if (typeof r.credit[x.date] === 'number') { sum += r.credit[x.date]; r.istDaysToDate++; }
   });
+  Object.keys(r.holCredit).forEach(function (k) { if (k <= td) { sum += r.holCredit[k]; r.istDaysToDate++; } });
   return sum;
 }
 function dayCount(v) { v = Math.round(v * 10) / 10; var one = v === 1; return fmtDays(v) + ' <span class="unitlong">' + (one ? 'Arbeitstag' : 'Arbeitstage') + '</span><span class="unitshort">' + (one ? 'Tag' : 'Tage') + '</span>'; }
@@ -152,6 +180,7 @@ function summaryPanel(c) {
     (c.ks ? row('Krankenstand' + infoI('ks'), plural(c.ks, 'Tag', 'Tage'), c.ksMin) : '') +
     (c.u ? row('Urlaub' + infoI('urlaub'), plural(c.u, 'Tag', 'Tage'), c.uMin) : '') +
     (c.za ? row('Zeitausgleich' + infoI('za'), plural(c.za, 'Tag', 'Tage'), c.zaMin) : '') +
+    (c.holPaid ? row('Feiertag bezahlt' + infoI('ftbezahlt'), plural(c.holPaid, 'Tag', 'Tage'), c.holPaidMin) : '') +
     '</tbody><tfoot><tr><th>Gesamt' + infoI('gesamt') + '</th><td></td><td class="num big">' + fmtH(c.total) + '\u00a0h</td></tr></tfoot></table>';
   if (!c.noCycle) {
     h += '<h3 class="sub">Soll-Ist-Vergleich</h3><table class="sumtab"><tbody>' +
@@ -159,7 +188,7 @@ function summaryPanel(c) {
       (c.phase === 'current' ? row('Soll bis heute', dayCount(c.sollWorkDaysToDate), c.sollToDate) + row('Ist bis heute' + infoI('ist'), dayCount(c.istDaysToDate), c.istToDate)
                              : row('Ist' + infoI('ist'), dayCount(c.istDays), c.total)) +
       '</tbody>' + (c.phase === 'future' ? '' : '<tfoot><tr><th>Differenz' + (c.phase === 'current' ? ' bis heute' : '') + infoI('differenz') + '</th><td></td><td class="num big ' + diffCls(c.diff) + '">' + fmtSigned(c.diff) + '\u00a0h</td></tr></tfoot>') + '</table>' +
-      '<p class="small muted">Soll: Wochenstunden × Kalendertage ÷ 7, also so viele Tage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind. Feiertage senken das Soll nicht. Für Arbeit an einem Feiertag gibt es einen Guttag (Zeitausgleich). Weil ein Monat selten aus ganzen Wochen besteht, kann eine Kommazahl herauskommen. Ist: Dienste plus Krankenstand, Urlaub und Zeitausgleich.</p>';
+      '<p class="small muted">Soll: Wochenstunden × Kalendertage ÷ 7, also so viele Tage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind. Weil ein Monat selten aus ganzen Wochen besteht, kann eine Kommazahl herauskommen. Ist: Dienste plus Krankenstand, Urlaub, Zeitausgleich und bezahlte Feiertage. Ein Feiertag ohne Dienst zählt mit den Tagesstunden, solange in dieser Woche noch Tage laut Zyklus fehlen, weitere Feiertage sind normale freie Tage. Für Arbeit an einem Feiertag gibt es einen Guttag (Zeitausgleich).</p>';
   }
   if (c.noCycle) h += '<p class="small err">Für diese Person ist noch kein Arbeitszyklus hinterlegt. Krankenstand und Urlaub werden darum mit 0 Stunden gerechnet. Der Chef trägt ihn unter „Mitarbeiter → Bearbeiten“ ein.</p>';
   else
@@ -601,9 +630,10 @@ var HELP = {
   ks: ['abr', 'Krankenstand', 'Alle Krankenstandstage des Monats. Stunden gibt es pro Tag laut Arbeitszyklus (Wochenstunden ÷ Arbeitstage), höchstens für so viele Tage pro Woche (Mo–So), wie laut Zyklus gearbeitet wird. Arbeitstage zählen dabei mit.'],
   urlaub: ['abr', 'Urlaub', 'Urlaubstage, die vom Urlaubskonto abgezogen werden, mit den gutgeschriebenen Stunden. Wie beim Krankenstand zählen pro Woche höchstens so viele Tage wie im Zyklus. Urlaub an einem Feiertag zählt nicht.'],
   za: ['abr', 'Zeitausgleich', 'Freie Tage aus dem Zeitausgleich-Guthaben. Sie bekommen die Tagesstunden laut Zyklus gutgeschrieben und werden vom Guthaben abgezogen.'],
-  gesamt: ['abr', 'Gesamt / Ist', 'Gearbeitete Stunden plus die gutgeschriebenen Stunden für Krankenstand, Urlaub und Zeitausgleich.'],
-  soll: ['abr', 'Soll', 'So viele Arbeitstage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind (ab dem Eintritt): Wochenwert × Kalendertage ÷ 7. Beispiel Oktober (31 Tage) bei 3 Tagen / 24 h: 13,3 Arbeitstage bzw. 106,29 h. Feiertage senken das Soll nicht, dafür gibt es für Arbeit an einem Feiertag unter Umständen einen Guttag. Weil Monate selten aus ganzen Wochen bestehen, kann eine Kommazahl herauskommen. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
-  ist: ['abr', 'Ist', 'Gearbeitete Stunden plus Krankenstand, Urlaub und Zeitausgleich. Im laufenden Monat nur bis heute.'],
+  gesamt: ['abr', 'Gesamt / Ist', 'Gearbeitete Stunden plus die gutgeschriebenen Stunden für Krankenstand, Urlaub, Zeitausgleich und bezahlte Feiertage.'],
+  ftbezahlt: ['abr', 'Feiertag bezahlt', 'Ein Feiertag, an dem du nicht gearbeitet hast, zählt mit den Tagesstunden laut Arbeitszyklus, aber nur solange in dieser Woche (Mo–So) noch Tage laut Zyklus fehlen. Beispiel 3 Tage pro Woche, zwei Feiertage: 2 Tage gearbeitet = 1 Feiertag zählt; 1 Tag gearbeitet = beide zählen; 3 Tage gearbeitet = keiner (die Woche ist schon voll), die Feiertage sind dann normale freie Tage. Krankenstand, Urlaub und ZA in der Woche zählen als geleistete Tage.'],
+  soll: ['abr', 'Soll', 'So viele Arbeitstage und Stunden, wie laut Arbeitszyklus in diesem Monat zu arbeiten sind (ab dem Eintritt): Wochenwert × Kalendertage ÷ 7. Beispiel Oktober (31 Tage) bei 3 Tagen / 24 h: 13,3 Arbeitstage bzw. 106,29 h. Feiertage senken das Soll nicht, dafür zählt ein Feiertag ohne Dienst mit den Tagesstunden, solange in der Woche noch Tage laut Zyklus fehlen (siehe „Feiertag bezahlt“). Für Arbeit an einem Feiertag gibt es unter Umständen einen Guttag. Weil Monate selten aus ganzen Wochen bestehen, kann eine Kommazahl herauskommen. Beim Wechselsystem mit dem Zyklus des jeweiligen Monats.'],
+  ist: ['abr', 'Ist', 'Gearbeitete Stunden plus Krankenstand, Urlaub, Zeitausgleich und bezahlte Feiertage. Im laufenden Monat nur bis heute.'],
   differenz: ['abr', 'Differenz', 'Ist minus Soll. Plus heißt mehr gearbeitet als vorgesehen, minus weniger. Im laufenden Monat wird nur bis heute verglichen.'],
   u_left: ['abr', 'Urlaub übrig', 'Resturlaub in Arbeitstagen, Stand heute. Im ersten halben Jahr wächst der Urlaub anteilig, danach gibt es den vollen Jahresanspruch, ab dem zweiten Jahr jeweils am Jahrestag des Eintritts. Bereits eingetragener Urlaub ist abgezogen. Mehr als übrig ist kann man nicht eintragen.'],
   za_left: ['abr', 'Zeitausgleich übrig', 'Guttage für Arbeit an Feiertagen (automatisch ab dem Stichtag, siehe „Guttag“) plus vom Chef gutgeschriebene Tage, minus die genommenen. Mehr als übrig ist kann man nicht eintragen.'],
@@ -706,14 +736,16 @@ function sheetTable(entries, requests, mode, today, editable, c, extra) {
     var tap = mode === 'chef' || !future;
     h += '<tr class="' + cls.join(' ') + '"' + (tap ? ' data-day="' + k + '" tabindex="0" role="button" aria-label="' + WD[wd] + ' ' + d + '. öffnen"' : '') + '>' +
       '<td class="day"><span class="wd">' + WD[wd] + '</span>' + pad2(d) + '.' + (k === today ? '<span class="todaytag">Heute</span>' : '') + (H[k] ? '<span class="holname">' + esc(H[k]) + '</span>' : '') + '</td>';
-    if (!x && c.autoFree[k]) h += '<td class="f" colspan="3"><span class="chip f auto" title="Woche laut Arbeitszyklus voll, darum automatisch frei">Frei</span></td><td class="num sum"></td>';
+    var hc = c.holCredit && c.holCredit[k];
+    if (hc != null && (!x || x.kind === 'f')) h += '<td class="f" colspan="3"><span class="chip hol" title="Feiertag ohne Dienst, zählt mit den Tagesstunden laut Zyklus">Feiertag</span></td><td class="num sum credit">' + fmtH(hc) + '</td>';
+    else if (!x && c.autoFree[k]) h += '<td class="f" colspan="3"><span class="chip f auto" title="Woche laut Arbeitszyklus voll, darum automatisch frei">Frei</span></td><td class="num sum"></td>';
     else if (!x && PL[k]) h += '<td class="f" colspan="3"><span class="chip plan' + (PL[k].code === 'w' && k < today ? ' miss' : '') + '" title="Dienstplan">Plan: ' + esc(planText(PL[k], true)) + '</span></td><td class="num sum"></td>';
     else if (!x) h += '<td class="f"></td><td class="f"></td><td class="f num"></td><td class="num sum"></td>';
     else if (x.kind === 'w') {
       var mins = minutesOf(x);
       h += '<td class="f">' + x.von + '</td><td class="f">' + (x.bis || '<span class="chip open">offen</span>') + '</td><td class="f num">' + (x.pause ? x.pause + '′' : '–') + '</td><td class="num sum">' + (x.bis ? fmtH(mins) : '') + '</td>';
     } else {
-      var cr = c.credit[x.date];
+      var cr = hc != null ? hc : c.credit[x.date];
       h += '<td class="f" colspan="3"><span class="chip ' + x.kind + '">' + KIND[x.kind] + '</span></td><td class="num sum credit">' +
         (x.kind === 'f' ? '' : cr === 'hol' ? '<span title="Feiertag, zählt nicht">–</span>' : cr == null ? '<span title="über dem Wochen-Zyklus, wird nicht gerechnet">–</span>' : fmtH(cr)) + '</td>';
     }
@@ -724,7 +756,7 @@ function sheetTable(entries, requests, mode, today, editable, c, extra) {
     if (SK[k]) stc += SK[k].map(function (n) { return mode === 'chef' ? '<button class="clip" data-sick="' + n.id + '" title="Krankmeldung ansehen" aria-label="Krankmeldung ansehen">' + CLIP_SVG + '</button>' : '<span class="clip" title="Krankmeldung geschickt">' + CLIP_SVG + '</span>'; }).join('');
     h += '<td class="st noprint">' + stc + '</td></tr>';
   }
-  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KR' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') +
+  h += '</tbody><tfoot><tr><td colspan="4">Monatssumme <span class="muted small" style="font-weight:500">· ' + plural(c.workDays, 'Arbeitstag', 'Arbeitstage') + (c.ks ? ' · ' + c.ks + ' KR' : '') + (c.u ? ' · ' + c.u + ' Urlaub' : '') + (c.za ? ' · ' + c.za + ' ZA' : '') + (c.holPaid ? ' · ' + c.holPaid + ' FT' : '') +
     '</span></td><td class="num big">' + fmtH(c.total) + ' h</td><td class="noprint"></td></tr></tfoot></table></div>';
   return h + summaryPanel(c);
 }
@@ -2438,7 +2470,7 @@ function exportXlsx() {
   var conf = d.confirms || {};
   // Blatt 1: Lohnverrechnung (eine Zeile pro Person)
   var head = ['Mitarbeiter', 'Benutzername', 'Eintritt', 'Tage/Woche', 'Std./Woche', 'Arbeitstage', 'Arbeitsstunden', 'davon Sonntag (h)', 'davon Feiertag (h)', 'davon Nacht 22–6 (h)',
-    'Krankenstand Tage', 'Krankenstand h', 'Urlaub Tage', 'Urlaub h', 'ZA Tage', 'ZA h', 'Ist gesamt (h)', 'Soll (h)', 'Differenz (h)', 'Überstunden-Konto (h)', 'Urlaub übrig (Tage)', 'Guttage übrig', 'Dienste ohne Ende', 'Vom Mitarbeiter bestätigt'];
+    'Krankenstand Tage', 'Krankenstand h', 'Urlaub Tage', 'Urlaub h', 'ZA Tage', 'ZA h', 'Feiertag bezahlt Tage', 'Feiertag bezahlt h', 'Ist gesamt (h)', 'Soll (h)', 'Differenz (h)', 'Überstunden-Konto (h)', 'Urlaub übrig (Tage)', 'Guttage übrig', 'Dienste ohne Ende', 'Vom Mitarbeiter bestätigt'];
   var r1 = [[{ v: 'Stundenliste Weingut Feuerwehr Wagner · ' + mn, s: 5 }], ['Erstellt am ' + stamp(new Date().toISOString()) + ' · Stunden als Dezimalzahl (7,50 = 7 Stunden 30 Minuten)'], [], head.map(function (t) { return { v: t, s: 1 }; })];
   emps.forEach(function (e) {
     var s = S[e.id] || calcMonth([], e, st.y, st.m), list = byEmp[e.id] || [], sun = 0, hol = 0, night = 0, cyc = cycleFor(e, ymd(st.y, st.m, 1));
@@ -2446,25 +2478,27 @@ function exportXlsx() {
     var cf = conf[e.id];
     r1.push([e.name, e.username, e.leave && e.leave.entry_date ? { v: xDate(e.leave.entry_date), s: 4 } : '', cyc.days || '', cyc.hours || '',
       s.workDays, { v: hrs(s.workMin), s: 2 }, { v: hrs(sun), s: 2 }, { v: hrs(hol), s: 2 }, { v: hrs(night), s: 2 },
-      s.ks, { v: hrs(s.ksMin), s: 2 }, s.u, { v: hrs(s.uMin), s: 2 }, s.za, { v: hrs(s.zaMin), s: 2 }, { v: hrs(s.total), s: 2 },
+      s.ks, { v: hrs(s.ksMin), s: 2 }, s.u, { v: hrs(s.uMin), s: 2 }, s.za, { v: hrs(s.zaMin), s: 2 }, s.holPaid || 0, { v: hrs(s.holPaidMin || 0), s: 2 }, { v: hrs(s.total), s: 2 },
       s.noCycle ? '' : { v: hrs(s.soll), s: 2 }, s.noCycle || s.phase === 'future' ? '' : { v: hrs(s.diff), s: 2 },
       s.ot && !s.ot.no_cycle ? { v: hrs(s.ot.balance_min), s: 2 } : '', e.leave ? +e.leave.u_left : '', e.leave ? +e.leave.za_left : '', s.open || '',
       cf ? stamp(cf.at) + (cf.changed ? ' (danach geändert)' : '') : 'nein']);
   });
   var last = r1.length, first = 5;
-  if (emps.length) r1.push([{ v: 'Summe', s: 3 }, '', '', '', ''].concat([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(function (ci) {
-    var col = colName(ci), sty = [5, 10, 12, 14].indexOf(ci) >= 0 ? 3 : 6;
+  if (emps.length) r1.push([{ v: 'Summe', s: 3 }, '', '', '', ''].concat([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(function (ci) {
+    var col = colName(ci), sty = [5, 10, 12, 14, 16].indexOf(ci) >= 0 ? 3 : 6;
     return { f: 'SUM(' + col + first + ':' + col + last + ')', s: sty };
   })));
-  r1.push([]); r1.push(['Hinweise: Sonntags- und Feiertagsstunden zählen Dienste, die an diesem Tag beginnen. Nachtstunden ohne Pausenabzug. Krankenstand, Urlaub und ZA mit den Stunden laut Arbeitszyklus.']);
+  r1.push([]); r1.push(['Hinweise: Sonntags- und Feiertagsstunden zählen Dienste, die an diesem Tag beginnen. Nachtstunden ohne Pausenabzug. Krankenstand, Urlaub, ZA und bezahlte Feiertage (Feiertag ohne Dienst, solange in der Woche Tage laut Zyklus fehlen) mit den Stunden laut Arbeitszyklus.']);
   r1.push(['Soll = Wochenstunden × Kalendertage ÷ 7. Differenz im laufenden Monat bis heute. Überstunden-Konto: Stand Monatsende (bzw. heute) inklusive Buchungen.']);
   // Blatt 2: Einzelaufstellung
   var r2 = [['Mitarbeiter', 'Datum', 'Tag', 'Art', 'von', 'bis', 'Pause (min)', 'Stunden', 'Nacht 22–6 (h)', 'Feiertag', 'Sonntag'].map(function (t) { return { v: t, s: 1 }; })];
   emps.forEach(function (e) {
-    var cr = S[e.id] ? S[e.id].credit : {};
-    (byEmp[e.id] || []).sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
-      var h2 = x.kind === 'w' && x.bis ? hrs(minutesOf(x)) : (x.kind === 'ks' || x.kind === 'u' || x.kind === 'za') ? hrs(+cr[x.date] || 0) : '';
-      r2.push([e.name, { v: xDate(x.date), s: 4 }, WD[dateObj(x.date).getDay()], KIND[x.kind] + (x.kind === 'w' && !x.bis ? ' (Ende fehlt)' : ''), x.von || '', x.bis || '',
+    var cr = S[e.id] ? S[e.id].credit : {}, hcr = S[e.id] && S[e.id].holCredit || {}, li = (byEmp[e.id] || []).slice(), hadE = mapBy(li);
+    Object.keys(hcr).forEach(function (k) { if (!hadE[k]) li.push({ date: k, kind: 'f' }); });
+    li.sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (x) {
+      var hp = hcr[x.date] != null && x.kind !== 'w' && x.kind !== 'ks';
+      var h2 = hp ? hrs(hcr[x.date]) : x.kind === 'w' && x.bis ? hrs(minutesOf(x)) : (x.kind === 'ks' || x.kind === 'u' || x.kind === 'za') ? hrs(+cr[x.date] || 0) : '';
+      r2.push([e.name, { v: xDate(x.date), s: 4 }, WD[dateObj(x.date).getDay()], (hp ? 'Feiertag bezahlt' + (x.kind !== 'f' ? ' (' + KIND[x.kind] + ')' : '') : KIND[x.kind]) + (x.kind === 'w' && !x.bis ? ' (Ende fehlt)' : ''), x.von || '', x.bis || '',
         x.kind === 'w' ? x.pause : '', h2 === '' ? '' : { v: h2, s: 2 }, x.kind === 'w' && x.bis ? { v: hrs(nightMin(x)), s: 2 } : '', H[x.date] || '', dateObj(x.date).getDay() === 0 ? 'ja' : '']);
     });
   });
@@ -2474,14 +2508,14 @@ function exportXlsx() {
   r3[0].push({ v: 'Summe h', s: 1 });
   var KUR = { f: 'F', ks: 'KR', u: 'U', za: 'ZA' };
   emps.forEach(function (e) {
-    var E = mapBy(byEmp[e.id] || []), row = [e.name];
-    for (i = 1; i <= n; i++) { var x = E[ymd(st.y, st.m, i)]; row.push(!x ? '' : x.kind === 'w' ? (x.bis ? { v: hrs(minutesOf(x)), s: 2 } : 'offen') : KUR[x.kind]); }
+    var E = mapBy(byEmp[e.id] || []), row = [e.name], HC = S[e.id] && S[e.id].holCredit || {};
+    for (i = 1; i <= n; i++) { var kk = ymd(st.y, st.m, i), x = E[kk]; row.push(HC[kk] != null && (!x || x.kind !== 'w' && x.kind !== 'ks') ? 'FT' : !x ? '' : x.kind === 'w' ? (x.bis ? { v: hrs(minutesOf(x)), s: 2 } : 'offen') : KUR[x.kind]); }
     row.push({ v: hrs((S[e.id] || { total: 0 }).total), s: 6 }); r3.push(row);
   });
-  r3.push([]); r3.push(['Zahl = gearbeitete Stunden, F = frei, KR = Krankenstand, U = Urlaub, ZA = Zeitausgleich, FT = Feiertag. Summe inklusive KR, Urlaub und ZA.']);
+  r3.push([]); r3.push(['Zahl = gearbeitete Stunden, F = frei, KR = Krankenstand, U = Urlaub, ZA = Zeitausgleich, FT = Feiertag bezahlt (ohne Dienst, zählt mit den Tagesstunden). Summe inklusive KR, Urlaub, ZA und FT.']);
   var widths3 = [24]; for (i = 0; i < n; i++) widths3.push(6.5); widths3.push(9);
   var blob = buildXlsx([
-    { name: 'Lohnverrechnung', rows: r1, freeze: 4, freezeCol: 1, landscape: true, widths: [24, 16, 11, 9, 9, 10, 11, 10, 10, 10, 10, 10, 9, 9, 8, 8, 11, 9, 10, 12, 10, 10, 9, 22] },
+    { name: 'Lohnverrechnung', rows: r1, freeze: 4, freezeCol: 1, landscape: true, widths: [24, 16, 11, 9, 9, 10, 11, 10, 10, 10, 10, 10, 9, 9, 8, 8, 10, 10, 11, 9, 10, 12, 10, 10, 9, 22] },
     { name: 'Einzelaufstellung', rows: r2, freeze: 1, widths: [24, 11, 5, 16, 7, 7, 9, 9, 11, 18, 8] },
     { name: 'Kalender', rows: r3, freeze: 1, freezeCol: 1, landscape: true, widths: widths3 }
   ]);
@@ -2510,10 +2544,10 @@ function exportCsv() {
     });
   });
   rows.push([]); rows.push(['Summe ' + MON[st.m - 1] + ' ' + st.y, 'Arbeitszyklus', 'Arbeitstage', 'Arbeitsstunden', 'Feiertage gearbeitet', 'Feiertagsstunden',
-    'KR-Tage', 'KR-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Ist-Stunden', 'Soll-Stunden', 'Differenz', 'Überstunden-Konto', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
+    'KR-Tage', 'KR-Stunden', 'Urlaubstage', 'Urlaubsstunden', 'ZA-Tage', 'ZA-Stunden', 'Feiertag bezahlt Tage', 'Feiertag bezahlt Stunden', 'Ist-Stunden', 'Soll-Stunden', 'Differenz', 'Überstunden-Konto', 'Urlaub übrig (heute)', 'ZA übrig (heute)']);
   d.employees.forEach(function (e) {
     var s = S[e.id]; if (!hasMonth(s) && !e.active) return; s = s || calcMonth([], e, st.y, st.m);
-    rows.push([e.name, cycleText(e), s.workDays, fmtH(s.workMin), s.holDays, fmtH(s.holMin), s.ks, fmtH(s.ksMin), s.u, fmtH(s.uMin), s.za, fmtH(s.zaMin), fmtH(s.total),
+    rows.push([e.name, cycleText(e), s.workDays, fmtH(s.workMin), s.holDays, fmtH(s.holMin), s.ks, fmtH(s.ksMin), s.u, fmtH(s.uMin), s.za, fmtH(s.zaMin), s.holPaid || 0, fmtH(s.holPaidMin || 0), fmtH(s.total),
       s.noCycle ? '' : fmtH(s.soll), s.noCycle || s.phase === 'future' ? '' : (s.diff < 0 ? '-' : '') + fmtH(Math.abs(s.diff)),
       s.ot && !s.ot.no_cycle ? (s.ot.balance_min < 0 ? '-' : '') + fmtH(Math.abs(s.ot.balance_min)) : '',
       e.leave ? fmtDays(e.leave.u_left) : '', e.leave ? fmtDays(e.leave.za_left) : '']);
