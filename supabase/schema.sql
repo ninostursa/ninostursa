@@ -541,6 +541,8 @@ begin
                         where r.employee_id = me and r.status <> 'cancelled'
                           and (r.status = 'pending' or r.to_date >= vienna_today() - 30 or (r.from_date <= t and r.to_date >= f))),
     'confirm', confirm_json(me, f),
+    'wishes', (select coalesce(jsonb_agg(wish_json(w) order by w.from_date), '[]'::jsonb) from plan_wishes w
+                where w.employee_id = me and w.status in ('pending', 'accepted', 'rejected') and (w.status = 'pending' or w.to_date >= vienna_today())),
     'sick_notes', sick_list(me, least(f, vienna_today() - 30), greatest(t, vienna_today() + 30)));
 end $$;
 
@@ -683,6 +685,7 @@ begin
     'leave_recent', (select coalesce(jsonb_agg(j order by (j->>'decided_at') desc), '[]'::jsonb) from (
                       select leave_request_json(r) j from leave_requests r where r.status in ('approved', 'rejected')
                        order by r.decided_at desc limit 8) s),
+    'wish_pending', (select coalesce(jsonb_agg(wish_json(w) order by w.from_date), '[]'::jsonb) from plan_wishes w where w.status = 'pending'),
     'sick_new', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'employee_id', employee_id, 'day', day, 'mime', mime,
                     'created_at', created_at) order by created_at), '[]'::jsonb) from sick_notes where seen_at is null),
     'sick_notes', sick_list(null, week_start(f), week_end(t)),
@@ -937,6 +940,7 @@ begin
     'plan_depts', (select coalesce(jsonb_agg(to_jsonb(d)), '[]'::jsonb) from plan_depts d),
     'plan_dept_members', (select coalesce(jsonb_agg(to_jsonb(m)), '[]'::jsonb) from plan_dept_members m),
     'leave_requests', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from leave_requests r),
+    'plan_wishes', (select coalesce(jsonb_agg(to_jsonb(w)), '[]'::jsonb) from plan_wishes w),
     'month_confirm', (select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from month_confirm c),
     -- Krankmeldungen nur als Liste (die Dateien selbst bleiben in der Datenbank)
     'sick_notes', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'employee_id', employee_id, 'day', day, 'mime', mime,
@@ -1303,6 +1307,29 @@ create table if not exists leave_requests (
 );
 create index if not exists leave_requests_emp on leave_requests(employee_id, from_date);
 
+-- Dienstplanwünsche der Mitarbeiter: in einem Zeitraum frei, später anfangen, früher gehen oder sonstiges.
+-- Optional nur an bestimmten Wochentagen (1 = Mo … 7 = So). Der Chef berücksichtigt oder lehnt ab.
+create table if not exists plan_wishes (
+  id            uuid primary key default gen_random_uuid(),
+  employee_id   uuid not null references employees(id) on delete cascade,
+  kind          text not null check (kind in ('frei', 'spaeter', 'frueher', 'sonst')),
+  from_date     date not null,
+  to_date       date not null,
+  von           time,
+  bis           time,
+  weekdays      int[],
+  note          text check (length(note) <= 300),
+  status        text not null default 'pending' check (status in ('pending', 'accepted', 'rejected', 'cancelled')),
+  created_at    timestamptz not null default now(),
+  decided_at    timestamptz,
+  decided_by    text,
+  decision_note text check (length(decision_note) <= 300),
+  check (to_date >= from_date and to_date - from_date <= 366)
+);
+create index if not exists plan_wishes_emp on plan_wishes(employee_id, from_date);
+alter table plan_wishes enable row level security;
+revoke all on plan_wishes from anon, authenticated;
+
 -- Bestätigung der Monatsliste durch den Mitarbeiter
 create table if not exists month_confirm (
   employee_id  uuid not null references employees(id) on delete cascade,
@@ -1491,7 +1518,9 @@ begin
                               from plan_dept_members m join employees e on e.id = m.employee_id where m.dept_id = d.id and e.active))
                 order by d.pos, d.name), '[]'::jsonb) from plan_depts d),
     'leave_requests', (select coalesce(jsonb_agg(leave_request_json(r) order by r.from_date), '[]'::jsonb) from leave_requests r
-                        where r.status in ('pending', 'approved') and r.from_date <= p_to and r.to_date >= p_from));
+                        where r.status in ('pending', 'approved') and r.from_date <= p_to and r.to_date >= p_from),
+    'wishes', (select coalesce(jsonb_agg(wish_json(w) order by w.created_at), '[]'::jsonb) from plan_wishes w
+                where w.status in ('pending', 'accepted') and w.from_date <= p_to and w.to_date >= p_from));
 end $$;
 
 -- Vorwoche übernehmen: Dienste und freie Tage der Woche davor, nur in leere Zellen (optional nur eine Abteilung)
@@ -1798,6 +1827,104 @@ end $$;
 drop trigger if exists push_on_leave on leave_requests;
 create trigger push_on_leave after insert or update of status on leave_requests for each row execute function push_on_leave();
 
+-- ---------------------------------------------------------------- Dienstplanwünsche
+create or replace function wish_json(w plan_wishes) returns jsonb language sql stable as $$
+  select jsonb_build_object('id', w.id, 'employee_id', w.employee_id, 'kind', w.kind, 'from', w.from_date, 'to', w.to_date,
+    'von', to_char(w.von, 'HH24:MI'), 'bis', to_char(w.bis, 'HH24:MI'), 'weekdays', w.weekdays, 'note', w.note,
+    'status', w.status, 'created_at', w.created_at, 'decided_at', w.decided_at, 'decided_by', w.decided_by, 'decision_note', w.decision_note)
+$$;
+-- Kurztext, z. B. „ab 16:00 · Di, Do“
+create or replace function wish_text(w plan_wishes) returns text language sql immutable as $$
+  select case w.kind when 'frei' then 'frei' when 'spaeter' then 'erst ab ' || to_char(w.von, 'HH24:MI')
+                     when 'frueher' then 'nur bis ' || to_char(w.bis, 'HH24:MI') else coalesce(w.note, 'Wunsch') end ||
+    case when coalesce(cardinality(w.weekdays), 0) between 1 and 6 then ' · nur ' ||
+      (select string_agg((array['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])[d], ', ' order by d) from unnest(w.weekdays) d) else '' end
+$$;
+-- Tage eines Wunsches (Zeitraum, gefiltert nach Wochentagen)
+create or replace function wish_days(w plan_wishes) returns setof date language sql immutable as $$
+  select g::date from generate_series(w.from_date, w.to_date, interval '1 day') g
+   where coalesce(cardinality(w.weekdays), 0) = 0 or extract(isodow from g)::int = any (w.weekdays)
+$$;
+
+create or replace function emp_wish_add(p_token text, p_kind text, p_from date, p_to date, p_von time, p_bis time, p_weekdays int[], p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token); n text := nullif(btrim(coalesce(p_note, '')), ''); wd int[];
+begin
+  if p_kind not in ('frei', 'spaeter', 'frueher', 'sonst') then return jsonb_build_object('ok', false, 'error', 'Bitte auswählen, was du dir wünschst.'); end if;
+  if p_from is null or p_to is null then return jsonb_build_object('ok', false, 'error', 'Bitte ersten und letzten Tag wählen.'); end if;
+  if p_to < p_from then return jsonb_build_object('ok', false, 'error', 'Der letzte Tag liegt vor dem ersten.'); end if;
+  if p_from < vienna_today() then return jsonb_build_object('ok', false, 'error', 'Wünsche gehen nur für heute oder später.'); end if;
+  if p_to - p_from > 366 then return jsonb_build_object('ok', false, 'error', 'Höchstens ein Jahr auf einmal.'); end if;
+  if p_from > vienna_today() + 550 then return jsonb_build_object('ok', false, 'error', 'Das liegt zu weit in der Zukunft.'); end if;
+  if p_kind = 'spaeter' and p_von is null then return jsonb_build_object('ok', false, 'error', 'Bitte angeben, ab wann du frühestens anfangen kannst.'); end if;
+  if p_kind = 'frueher' and p_bis is null then return jsonb_build_object('ok', false, 'error', 'Bitte angeben, bis wann du höchstens bleiben kannst.'); end if;
+  if p_kind = 'sonst' and n is null then return jsonb_build_object('ok', false, 'error', 'Bitte kurz beschreiben, was du dir wünschst.'); end if;
+  if length(coalesce(n, '')) > 300 then return jsonb_build_object('ok', false, 'error', 'Die Notiz darf höchstens 300 Zeichen haben.'); end if;
+  select array_agg(distinct d order by d) into wd from unnest(coalesce(p_weekdays, '{}')) d where d between 1 and 7;
+  if cardinality(wd) = 7 then wd := null; end if;
+  if (select count(*) from plan_wishes where employee_id = me and status = 'pending') >= 20 then
+    return jsonb_build_object('ok', false, 'error', 'Du hast schon 20 offene Wünsche. Bitte warte, bis der Chef sie bearbeitet hat.'); end if;
+  insert into plan_wishes(employee_id, kind, from_date, to_date, von, bis, weekdays, note)
+  values (me, p_kind, p_from, p_to, case when p_kind = 'spaeter' then p_von end, case when p_kind = 'frueher' then p_bis end, wd, n);
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function emp_wish_cancel(p_token text, p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare me uuid := session_employee(p_token);
+begin
+  update plan_wishes set status = 'cancelled', decided_at = now(), decided_by = 'Mitarbeiter'
+   where id = p_id and employee_id = me and status in ('pending', 'accepted');
+  return jsonb_build_object('ok', found, 'error', case when not found then 'Dieser Wunsch ist schon erledigt.' end);
+end $$;
+
+-- Berücksichtigen (p_apply: bei „frei“ die Tage im Plan auf FREI setzen, bei „später“ den Beginn geplanter Dienste anpassen)
+-- Tage mit Urlaub, Guttag, Krankenstand oder echtem Eintrag bleiben unberührt.
+create or replace function chef_wish_decide(p_id uuid, p_accept boolean, p_note text, p_apply boolean default false) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
+declare w plan_wishes; d date; p plan; act text; n int := 0;
+begin
+  perform require_chef();
+  act := chef_actor();
+  select * into w from plan_wishes where id = p_id and status = 'pending' for update;
+  if w.id is null then return jsonb_build_object('ok', false, 'error', 'Dieser Wunsch ist schon erledigt.'); end if;
+  if p_accept and p_apply and w.kind in ('frei', 'spaeter') then
+    for d in select * from wish_days(w) loop
+      if exists (select 1 from entries x where x.employee_id = w.employee_id and x.work_date = d and not x.from_plan) then continue; end if;
+      select * into p from plan where employee_id = w.employee_id and day = d;
+      if w.kind = 'frei' and (p.code is null or p.code = 'w') then
+        perform plan_put(w.employee_id, d, 'f', null, null, act || ' (Dienstplanwunsch)'); n := n + 1;
+      elsif w.kind = 'spaeter' and p.code = 'w' and (p.von is null or p.von < w.von) then
+        perform plan_put(w.employee_id, d, 'w', w.von, p.note, act || ' (Dienstplanwunsch)'); n := n + 1;
+      end if;
+    end loop;
+  end if;
+  update plan_wishes set status = case when p_accept then 'accepted' else 'rejected' end, decided_at = now(),
+         decided_by = act, decision_note = nullif(btrim(coalesce(p_note, '')), '')
+   where id = p_id;
+  return jsonb_build_object('ok', true, 'changed', n);
+end $$;
+
+create or replace function push_on_wish() returns trigger
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare n int := 0;
+begin
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    n := push_to_chefs('Dienstplanwunsch', (select name from employees where id = new.employee_id) || ' | ' || push_range(new.from_date, new.to_date) ||
+      ' · ' || wish_text(new) || case when new.kind <> 'sonst' then coalesce(' · „' || new.note || '“', '') else '' end, 'wunsch');
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status in ('accepted', 'rejected') then
+    n := push_to_emp(new.employee_id, case when new.status = 'accepted' then 'Dienstplanwunsch berücksichtigt' else 'Dienstplanwunsch abgelehnt' end,
+      push_range(new.from_date, new.to_date) || ' · ' || wish_text(new) || coalesce(' · „' || new.decision_note || '“', ''), 'wunsch');
+  elsif tg_op = 'UPDATE' and old.status = 'accepted' and new.status = 'cancelled' then
+    n := push_to_chefs('Dienstplanwunsch zurückgezogen', (select name from employees where id = new.employee_id) || ' | ' ||
+      push_range(new.from_date, new.to_date) || ' · ' || wish_text(new) || ' · wird nicht mehr gebraucht', 'wunsch');
+  end if;
+  if n > 0 then perform push_kick(); end if;
+  return null;
+end $$;
+drop trigger if exists push_on_wish on plan_wishes;
+create trigger push_on_wish after insert or update of status on plan_wishes for each row execute function push_on_wish();
+
 -- ---------------------------------------------------------------- Monatsbestätigung
 create or replace function confirm_json(p_emp uuid, p_ym date) returns jsonb
 language sql stable security definer set search_path = public, extensions, pg_temp as $$
@@ -1914,7 +2041,7 @@ grant execute on function
   push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text),
   emp_leave_preview(text, text, date, date), emp_leave_request(text, text, date, date, text), emp_leave_cancel(text, uuid),
   emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text), emp_sick_note_delete(text, uuid),
-  emp_team_plan(text)
+  emp_team_plan(text), emp_wish_add(text, text, date, date, time, time, int[], text), emp_wish_cancel(text, uuid)
 to anon, authenticated;
 grant execute on function
   chef_status(), chef_overview(int, int), chef_save_entry(uuid, date, text, time, time, int),
@@ -1926,7 +2053,7 @@ grant execute on function
   chef_push_subscribe(text, text, text), chef_push_test(), chef_push_info(), chef_push_hour(int),
   chef_plan_set(uuid, date, text, time, text), chef_plan_set_range(uuid, date, date, text), chef_plan_range(date, date), chef_plan_copy(date, uuid), chef_plan_people(jsonb), chef_plan_depts(jsonb), chef_plan_times(uuid, jsonb), chef_plan_emp_depts(uuid, uuid[]),
   chef_plan_default(time), chef_plan_notify(uuid), chef_leave_decide(uuid, boolean, text),
-  chef_sick_note(uuid), chef_sick_note_delete(uuid)
+  chef_sick_note(uuid), chef_sick_note_delete(uuid), chef_wish_decide(uuid, boolean, text, boolean)
 to authenticated;
 -- nur für die Edge Function „push“
 do $$ begin

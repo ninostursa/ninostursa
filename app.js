@@ -591,6 +591,7 @@ var HELP = {
   sperre: ['tag', 'Sperre um 10 Uhr', 'Jeder Tag kann bis zum Folgetag 10:00 Uhr eingetragen und geändert werden. Danach ist er gesperrt. Dann tippst du ihn an und schickst einen Nachtrag an den Chef.'],
   nachtrag: ['tag', 'Nachtrag und Begründung', 'Für gesperrte Tage. Der Chef sieht deine Angaben und die Begründung und gibt sie frei oder lehnt ab. Erst nach der Freigabe zählt der Tag.'],
   e_plan: ['url', 'Dienstplan', 'Oben deine Tage der nächsten drei Wochen laut Dienstplan. Einen Tag antippen: darunter steht, wer an dem Tag mit dir im Dienst ist und ab wann, bei mehreren Abteilungen getrennt. Heute und gestern auch, wer schon eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
+  e_wish: ['url', 'Dienstplanwunsch', 'Wenn du in einem Zeitraum frei brauchst, später anfangen oder früher gehen musst: Zeitraum wählen, bei Bedarf nur bestimmte Wochentage (z. B. jeden Dienstag) und eine Notiz. Der Chef sieht den Wunsch im Dienstplan und gibt dir Bescheid, ob er ihn berücksichtigt. Das ist kein Urlaub: dafür „Urlaub beantragen“. Brauchst du den Wunsch nicht mehr, tippe „Zurückziehen“ bzw. „Nicht mehr nötig“.'],
   e_leave: ['url', 'Urlaub beantragen', 'Ersten und letzten Tag wählen. Die App zeigt, wie viele Tage zählen und was danach übrig bleibt. Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht. Der Chef bekommt den Antrag. Genehmigt er ihn, steht der Urlaub in deiner Liste. Offene Anträge kannst du zurückziehen.'],
   sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Am besten den ersten Krankenstandstag wählen. Den Krankenstand selbst trägst du wie gewohnt bei den Tagen ein. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen. Das Foto wird nach 12 Monaten automatisch gelöscht.'],
   confirm: ['url', 'Monat bestätigen', 'Wenn ein Monat vorbei ist, kontrollierst du deine Liste und bestätigst sie mit einem Tipp. Das ist deine Bestätigung der Arbeitszeitaufzeichnung. Ändert sich danach noch etwas, bittet dich die App, nochmal zu bestätigen. Am 2. und 6. des Monats kommt eine Erinnerung.'],
@@ -612,6 +613,7 @@ var HELP = {
   t_gesperrt: ['todo', 'Gesperrte Konten', 'Nach zu vielen falschen PINs ist das Konto gesperrt. „Sperre aufheben“ gibt es wieder frei.'],
   t_chefs: ['todo', 'Neue Chef-Konten', 'Neu angelegte Chef-Konten warten auf Freigabe durch einen Superadmin, bevor sie etwas sehen.'],
   t_heute: ['todo', 'Heute', 'Wer heute laut Dienstplan oder Eintrag da ist: im Dienst (Beginn eingetragen, Ende noch offen), geplant aber noch nicht eingetragen, schon fertig, krank oder auf Urlaub. Orange heißt: geplanter Beginn ist über eine halbe Stunde vorbei.'],
+  t_wunsch: ['todo', 'Dienstplanwünsche', 'Mitarbeiter wünschen sich für einen Zeitraum frei, einen späteren Beginn, ein früheres Ende oder etwas anderes, auf Wunsch nur an bestimmten Wochentagen. „Berücksichtigen“ kann frei gewünschte Tage gleich auf FREI setzen bzw. den Beginn geplanter Dienste anpassen. Der Wunsch bleibt im Dienstplan mit ★ markiert, auch für spätere Wochen. Der Mitarbeiter bekommt eine Nachricht.'],
   t_urlaub: ['todo', 'Urlaubsanträge', 'Von Mitarbeitern beantragter Urlaub oder Zeitausgleich. Genehmigen trägt die Tage in Dienstplan und Stundenliste ein (ohne Feiertage und laut Plan freie Tage). „Zählt“ und „danach“ zeigen den Stand beim Antrag.'],
   t_krank: ['todo', 'Neue Krankmeldungen', 'Fotos oder PDFs von Krankmeldungen, die noch kein Chef angesehen hat. Ansehen markiert sie als gesehen. In der Tagesliste der Person steht bei dem Tag eine Büroklammer. Fotos und PDFs werden 12 Monate nach dem Krankenstandstag automatisch gelöscht (Datenschutz), der Krankenstand in der Stundenliste bleibt.'],
   p_range: ['plan', 'Zeitraum eintragen', 'Bei Frei, Urlaub, Guttag und Krankenstand kann man gleich mehrere Tage auf einmal eintragen: Ende wählen oder „1 Woche“, „2 Wochen“, „3 Wochen“ antippen. Bei Urlaub, Guttag und Krankenstand trägt die App pro Woche nur so viele Tage ein, wie die Person laut Arbeitszyklus arbeitet (z. B. 5 Tage: 5 × U und 2 × FREI). Feiertage, laut Plan freie Tage und Tage mit eingetragenem Dienst bleiben unberührt, damit nichts doppelt zählt. Höchstens drei Monate auf einmal.'],
@@ -796,6 +798,32 @@ function isoWeek(k) {
 }
 function rangeText(a, b) { return fmtDay(a) + (b && b !== a ? ' – ' + fmtDay(b) : ''); }
 var LKIND = { u: 'Urlaub', za: 'Zeitausgleich (Guttage)' };
+/* Dienstplanwünsche */
+var WKIND = { frei: 'Frei', spaeter: 'Später anfangen', frueher: 'Früher gehen', sonst: 'Sonstiges' };
+var WDS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+function isoDow(k) { var g = dateObj(k).getDay(); return g === 0 ? 7 : g; }
+function wishDaysText(w) { return w.weekdays && w.weekdays.length && w.weekdays.length < 7 ? 'nur ' + w.weekdays.map(function (x) { return WDS[x - 1]; }).join(', ') : ''; }
+function wishText(w) {
+  var t = w.kind === 'frei' ? 'frei' : w.kind === 'spaeter' ? 'erst ab ' + w.von : w.kind === 'frueher' ? 'nur bis ' + w.bis : (w.note || 'Wunsch');
+  var dt = wishDaysText(w); return t + (dt ? ' · ' + dt : '');
+}
+function wishShort(w) { return w.kind === 'frei' ? 'frei' : w.kind === 'spaeter' ? 'ab ' + w.von : w.kind === 'frueher' ? 'bis ' + w.bis : 'Wunsch'; }
+function wishOnDay(w, k) { return k >= w.from && k <= w.to && (!w.weekdays || !w.weekdays.length || w.weekdays.indexOf(isoDow(k)) >= 0); }
+// passt der Plan-Eintrag nicht zum Wunsch?
+function wishClash(w, p) {
+  if (!p || p.code !== 'w') return false;
+  return w.kind === 'frei' || (w.kind === 'spaeter' && !!p.von && p.von.slice(0, 5) < w.von);
+}
+var WSTAT = { pending: ['pending', 'wartet auf Chef'], accepted: ['ok', 'berücksichtigt'], rejected: ['bad', 'abgelehnt'] };
+function wishListHtml(list, mine) {
+  return list.map(function (w) {
+    var c = WSTAT[w.status] || ['', w.status];
+    return '<div class="lreq"><span class="name"><b>' + (mine ? '' : esc(empName(w.employee_id)) + ' · ') + esc(rangeText(w.from, w.to)) + ' · ' + esc(wishText(w)) + '</b>' +
+      '<small>gewünscht ' + esc(stamp(w.created_at)) + (w.note && w.kind !== 'sonst' ? ' · „' + esc(w.note) + '“' : '') +
+      (w.decision_note ? ' · Chef: „' + esc(w.decision_note) + '“' : '') + '</small></span><span class="chip ' + c[0] + '">' + esc(c[1]) + '</span>' +
+      (mine && (w.status === 'pending' || w.status === 'accepted') ? '<button class="btn sm" data-wcancel="' + w.id + '">' + (w.status === 'pending' ? 'Zurückziehen' : 'Nicht mehr nötig') + '</button>' : '') + '</div>';
+  }).join('');
+}
 
 // Die nächsten 14 Tage laut Dienstplan (ohne freie Tage)
 function nextPlanHtml(d) {
@@ -861,9 +889,11 @@ function teamPlanHtml(d, t) {
 }
 function empExtrasHtml(d) {
   var h = st.team ? teamPlanHtml(d, st.team) : nextPlanHtml(d);
-  h += '<div class="row noprint empacts"><button class="btn" data-act="leave-req">Urlaub beantragen</button><button class="btn" data-act="sick-add">Krankmeldung schicken</button></div>';
+  h += '<div class="row noprint empacts"><button class="btn" data-act="leave-req">Urlaub beantragen</button><button class="btn" data-act="wish-req">Dienstplanwunsch</button><button class="btn" data-act="sick-add">Krankmeldung schicken</button></div>';
   var lr = (d.leave_requests || []).filter(function (r) { return r.status === 'pending' || r.to >= d.today; });
   if (lr.length) h += '<section class="panel noprint"><h2>Meine Urlaubsanträge' + infoI('e_leave') + '</h2><div class="list">' + leaveReqHtml(lr, true) + '</div></section>';
+  var wl = d.wishes || [];
+  if (wl.length) h += '<section class="panel noprint"><h2>Meine Dienstplanwünsche' + infoI('e_wish') + '</h2><div class="list">' + wishListHtml(wl, true) + '</div></section>';
   return h;
 }
 function confirmPanel(d, c) {
@@ -925,6 +955,47 @@ function leaveReqDlg() {
     rpc('emp_leave_request', { p_token: st.emp.token, p_kind: kind(), p_from: fr.value, p_to: to.value, p_note: document.getElementById('lr-note').value.trim() }).then(function (r) {
       if (!r.ok) { b.disabled = false; err.textContent = r.error; return; }
       closeDlg(); toast('Antrag an den Chef gesendet'); loadEmpMonth();
+    }).catch(function (x) { b.disabled = false; if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
+  };
+}
+
+function wishDlg() {
+  var td = st.month.today;
+  openDlg('<form id="wform" class="stack" novalidate><h2>Dienstplanwunsch</h2>' +
+    '<p class="small muted">Für Tage, an denen du frei brauchst oder nur zu bestimmten Zeiten kannst. Der Chef sieht den Wunsch im Dienstplan. Für Urlaub bitte „Urlaub beantragen“.' + infoI('e_wish') + '</p>' +
+    '<div class="seg wseg">' + [['frei', 'Frei'], ['spaeter', 'Später anfangen'], ['frueher', 'Früher gehen'], ['sonst', 'Sonstiges']].map(function (o, i) {
+      return '<label><input type="radio" name="wk" value="' + o[0] + '"' + (i ? '' : ' checked') + '><span>' + o[1] + '</span></label>';
+    }).join('') + '</div>' +
+    '<div class="two fields"><label class="lbl">Erster Tag<input type="date" id="w-from" min="' + td + '" value="' + td + '"></label><label class="lbl">Letzter Tag<input type="date" id="w-to" min="' + td + '" value="' + td + '"></label></div>' +
+    '<div class="lbl" id="w-vonbox">Frühestens ab' + timeSel('w-von', '', 'Frühestens ab') + '</div>' +
+    '<div class="lbl" id="w-bisbox">Höchstens bis' + timeSel('w-bis', '', 'Höchstens bis') + '</div>' +
+    '<div id="w-wdbox"><p class="lbl">Nur an diesen Wochentagen (freiwillig, leer = alle Tage)</p><div class="wdays">' +
+      WDS.map(function (n, i) { return '<label><input type="checkbox" name="wd" value="' + (i + 1) + '"><span>' + n + '</span></label>'; }).join('') + '</div></div>' +
+    '<label class="lbl" id="w-notelbl">Notiz für den Chef (freiwillig)<textarea id="w-note" maxlength="300" placeholder="z. B. Uni, Kinderbetreuung"></textarea></label><p class="err" id="w-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" id="w-ok">Wunsch senden</button></div></form>');
+  var f = document.getElementById('wform'), fr = document.getElementById('w-from'), to = document.getElementById('w-to'), err = document.getElementById('w-err');
+  function upd() {
+    var k = f.elements.wk.value;
+    document.getElementById('w-vonbox').hidden = k !== 'spaeter';
+    document.getElementById('w-bisbox').hidden = k !== 'frueher';
+    document.getElementById('w-notelbl').firstChild.nodeValue = k === 'sonst' ? 'Was wünschst du dir?' : 'Notiz für den Chef (freiwillig)';
+    if (fr.value && to.value < fr.value) to.value = fr.value;
+    to.min = fr.value || td;
+  }
+  f.addEventListener('change', upd); fr.addEventListener('input', upd); upd();
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  f.onsubmit = function (ev) {
+    ev.preventDefault(); err.textContent = '';
+    var k = f.elements.wk.value, wd = [].map.call(f.querySelectorAll('[name=wd]:checked'), function (x) { return +x.value; });
+    if (!fr.value || !to.value) { err.textContent = 'Bitte ersten und letzten Tag wählen.'; return; }
+    var von = k === 'spaeter' ? timeVal(document.getElementById('w-von')) : '', bis = k === 'frueher' ? timeVal(document.getElementById('w-bis')) : '';
+    if (k === 'spaeter' && !von) { err.textContent = 'Bitte angeben, ab wann du frühestens anfangen kannst.'; return; }
+    if (k === 'frueher' && !bis) { err.textContent = 'Bitte angeben, bis wann du höchstens bleiben kannst.'; return; }
+    var b = document.getElementById('w-ok'); b.disabled = true;
+    rpc('emp_wish_add', { p_token: st.emp.token, p_kind: k, p_from: fr.value, p_to: to.value, p_von: von || null, p_bis: bis || null,
+      p_weekdays: wd.length ? wd : null, p_note: document.getElementById('w-note').value.trim() }).then(function (r) {
+      if (!r.ok) { b.disabled = false; err.textContent = r.error; return; }
+      closeDlg(); toast('Wunsch an den Chef gesendet'); loadEmpMonth();
     }).catch(function (x) { b.disabled = false; if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
   };
 }
@@ -1377,7 +1448,7 @@ document.addEventListener('change', function (ev) {
 });
 function fmtNum(v) { return (+v).toLocaleString('de-AT', { maximumFractionDigits: 2 }); }
 function todoCount(d) {
-  return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length + d.leave_pending.length + d.sick_new.length +
+  return d.pending.length + d.open_shifts.length + d.employees.filter(function (e) { return e.locked; }).length + d.leave_pending.length + (d.wish_pending || []).length + d.sick_new.length +
     (d.is_admin ? d.chefs.filter(function (c) { return !c.approved; }).length : 0);
 }
 function backupAge(d) {
@@ -1427,7 +1498,7 @@ function chefTodo(d) {
       '<div class="acts"><button class="btn sm danger" data-reject="' + r.id + '">Ablehnen</button><button class="btn sm primary" data-approve="' + r.id + '">Freigeben</button></div></div>';
   }).join('') + '</div>';
   h += '</section>';
-  h += leavePendingPanel(d);
+  h += leavePendingPanel(d) + wishPanel(d);
 
   h += '<section class="panel"><h2>Dienste ohne Ende' + infoI('t_offen') + '</h2><p class="muted small">Beginn ist eingetragen, das Ende fehlt und der Tag ist schon gesperrt. Antippen zum Ergänzen.</p>';
   if (!d.open_shifts.length) h += '<p class="muted">Alles vollständig.</p>';
@@ -1783,10 +1854,15 @@ function planWeek(d, pv) {
       else if (lr) { txt = (lr.kind === 'u' ? 'U' : 'GT') + '?'; cls.push('p-req'); sub = 'beantragt'; }
       else if (isHoliday(k)) { txt = 'FT'; cls.push('p-ft'); }
       if (e.entry_date && k < e.entry_date) cls.push('pre');
+      var ws = (d.wishes || []).filter(function (w) { return w.employee_id === e.id && wishOnDay(w, k); }), wtxt = '';
+      if (ws.length) {
+        cls.push('p-wish'); if (ws.some(function (w) { return wishClash(w, p); })) cls.push('wclash');
+        wtxt = ws.map(function (w) { return (w.status === 'pending' ? '? ' : '') + wishShort(w); }).join(', ');
+      }
       if (x && x.kind === 'w') sub = x.von + '–' + (x.bis || '…');
       else if (k < td && p && p.code === 'w' && !x) { sub = 'fehlt'; cls.push('miss'); }
       else if (x && (!p || p.code !== x.kind)) sub = KIND[x.kind];
-      h += '<td class="' + cls.join(' ') + '" data-pc="' + key + '" tabindex="0" role="button" aria-label="' + esc(e.name + ', ' + fmtDay(k) + ': ' + (txt || 'leer')) + '">' + esc(txt) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</td>';
+      h += '<td class="' + cls.join(' ') + '" data-pc="' + key + '" tabindex="0" role="button" aria-label="' + esc(e.name + ', ' + fmtDay(k) + ': ' + (txt || 'leer') + (wtxt ? ', Wunsch: ' + wtxt : '')) + '">' + esc(txt) + (sub ? '<small>' + esc(sub) + '</small>' : '') + (wtxt ? '<small class="pw noprint">★ ' + esc(wtxt) + '</small>' : '') + '</td>';
     });
     h += '<td class="pg">' + esc(fmtDays((e.leave || {}).za_left || 0)) + '</td></tr>';
   });
@@ -1797,7 +1873,7 @@ function planWeek(d, pv) {
     '<button class="btn" data-act="pv-people">Mitarbeiter &amp; Farben</button><button class="btn" data-act="pv-print">Drucken</button><button class="btn" data-act="pv-share">Als Bild teilen</button></div>';
   var tdp = pvDept(d), tt = tdp ? tdp.times : d.default_times;
   h += '<div class="row noprint ptimes"><span class="small"><b>Beginn bei X' + (tdp ? ' (' + esc(tdp.name) + ')' : '') + ':</b> ' + esc(fmtTimes(tt)) + infoI('p_default') + '</span><button class="btn sm" data-act="pv-times">Beginnzeiten ändern</button></div>';
-  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KR (Krankenstand) stehen sofort in der Stundenliste der Person. FT = Feiertag ohne Eintrag. Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
+  h += '<p class="muted small noprint">Zelle antippen zum Planen. FREI, U (Urlaub), GT (Guttag) und KR (Krankenstand) stehen sofort in der Stundenliste der Person. FT = Feiertag ohne Eintrag. ★ = Dienstplanwunsch (mit ? noch offen, rot umrandet = passt nicht zum Plan). Bei X (Dienst) ist der Beginn beim Eintragen schon ausgefüllt, die Person ergänzt nur das Ende. Klein darunter steht, was tatsächlich eingetragen ist.' + infoI('p_plan') +
     (hidden ? ' ' + plural(hidden, 'Mitarbeiter ist', 'Mitarbeiter sind') + ' ausgeblendet („Mitarbeiter & Farben“).' : '') + '</p>';
   return h;
 }
@@ -1889,7 +1965,9 @@ function planCellDlg(key) {
   var nl = Object.keys(notes).sort(function (a, b) { return notes[b] - notes[a]; }).slice(0, 6);
   var cur = p ? p.code : 'w', last = addDays(st.pv.week, 6), hn = isHoliday(day);
   var dv = p && p.code === 'w' ? null : planDefault(d, empId, day), von0 = p && p.code === 'w' ? p.von : dv && dv[0];
+  var wsh = (d.wishes || []).filter(function (w) { return w.employee_id === empId && wishOnDay(w, day); });
   openDlg('<form id="pcform" class="stack" novalidate><h2>' + esc(e.name) + '</h2><p class="muted">' + esc(fmtDayLong(day)) + (hn ? ' · Feiertag: ' + esc(hn) : '') + '</p>' +
+    wsh.map(function (w) { return '<div class="notice wishnote"><span>★ <b>Wunsch' + (w.status === 'pending' ? ' (offen)' : ' (berücksichtigt)') + ':</b> ' + esc(wishText(w)) + ' · ' + esc(rangeText(w.from, w.to)) + (w.note && w.kind !== 'sonst' ? ' · „' + esc(w.note) + '“' : '') + '</span></div>'; }).join('') +
     '<div class="seg pcseg" role="radiogroup" aria-label="Plan für diesen Tag">' + [['w', 'X', 'Dienst'], ['f', 'FREI', 'frei'], ['u', 'U', 'Urlaub'], ['za', 'GT', 'Guttag'], ['ks', 'KR', 'krank'], ['', '–', 'leer']].map(function (o) {
       return '<label><input type="radio" name="pk" value="' + o[0] + '"' + (o[0] === cur ? ' checked' : '') + '><span><b>' + o[1] + '</b><small>' + o[2] + '</small></span></label>';
     }).join('') + '</div>' +
@@ -2192,6 +2270,37 @@ function leavePendingPanel(d) {
   }).join('') + '</div>';
   return h + '</section>';
 }
+function wishPanel(d) {
+  var list = d.wish_pending || [];
+  if (!list.length) return '';
+  return '<section class="panel"><h2>Dienstplanwünsche' + infoI('t_wunsch') + '</h2><div>' + list.map(function (w) {
+    return '<div class="req"><div class="what"><b>' + esc(empName(w.employee_id)) + ' · ' + esc(WKIND[w.kind]) + '</b>' +
+      '<span class="cmp"><b>' + esc(rangeText(w.from, w.to)) + '</b> · ' + esc(wishText(w)) + '</span>' +
+      (w.note && w.kind !== 'sonst' ? '<span class="note">„' + esc(w.note) + '“</span>' : '') + '<span class="small muted">gewünscht am ' + esc(stamp(w.created_at)) + '</span></div>' +
+      '<div class="acts"><button class="btn sm danger" data-wreject="' + w.id + '">Ablehnen</button><button class="btn sm primary" data-waccept="' + w.id + '">Berücksichtigen</button></div></div>';
+  }).join('') + '</div></section>';
+}
+function decideWish(id, accept) {
+  var w = (st.ov.wish_pending || []).filter(function (x) { return x.id === id; })[0]; if (!w) return;
+  var canApply = accept && (w.kind === 'frei' || w.kind === 'spaeter');
+  openDlg('<form class="stack" id="wdform"><h2>' + (accept ? 'Wunsch berücksichtigen' : 'Wunsch ablehnen') + '</h2>' +
+    '<p><b>' + esc(empName(w.employee_id)) + '</b>, ' + esc(rangeText(w.from, w.to)) + '<br>' + esc(wishText(w)) + '</p>' +
+    (canApply ? '<label class="check"><input type="checkbox" id="wd-apply" checked> ' + (w.kind === 'frei' ? 'Gleich im Dienstplan umsetzen: geplante Dienste an diesen Tagen werden FREI' : 'Gleich im Dienstplan umsetzen: geplante Dienste beginnen frühestens um ' + esc(w.von)) + '</label>' +
+      '<p class="small muted">Urlaub, Guttage, Krankenstand und schon eingetragene Tage bleiben unverändert.</p>' : '') +
+    (accept ? '<p class="small muted">Der Wunsch bleibt im Dienstplan markiert, damit er beim Planen der nächsten Wochen sichtbar ist.</p>' : '') +
+    '<label class="lbl">Notiz an den Mitarbeiter (freiwillig)<textarea id="wd-note" maxlength="300"></textarea></label><p class="err" id="wd-err"></p>' +
+    '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn grow ' + (accept ? 'primary' : 'danger') + '">' + (accept ? 'Berücksichtigen' : 'Ablehnen') + '</button></div></form>');
+  dlg.onclick = function (ev) { if (ev.target.closest('[data-d=no]')) closeDlg(); };
+  document.getElementById('wdform').onsubmit = function (ev) {
+    ev.preventDefault(); var b = ev.target.querySelector('button.grow:last-child'); b.disabled = true;
+    var ap = document.getElementById('wd-apply');
+    rpc('chef_wish_decide', { p_id: id, p_accept: accept, p_note: document.getElementById('wd-note').value, p_apply: !!(ap && ap.checked) }).then(function (x) {
+      if (!x.ok) { b.disabled = false; document.getElementById('wd-err').textContent = x.error; return; }
+      closeDlg(); toast(accept ? 'Berücksichtigt' + (x.changed ? ', ' + plural(x.changed, 'Tag', 'Tage') + ' im Dienstplan angepasst' : '') : 'Abgelehnt');
+      planStale(); loadOverview();
+    }).catch(function (x) { b.disabled = false; document.getElementById('wd-err').textContent = x.message; });
+  };
+}
 function sickPanel(d) {
   if (!d.sick_new.length) return '';
   return '<section class="panel"><h2>Neue Krankmeldungen' + infoI('t_krank') + '</h2><div class="list">' + d.sick_new.map(function (s) {
@@ -2426,7 +2535,7 @@ function act(promise, okMsg) {
 
 /* ================================================================ Ereignisse */
 app.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-pvn],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approveall],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
+  var t = ev.target.closest('[data-act],[data-sick],[data-pc],[data-pvd],[data-pvn],[data-tday],[data-lapprove],[data-lreject],[data-lcancel],[data-waccept],[data-wreject],[data-wcancel],[data-day],[data-login],[data-tab],[data-sheet],[data-approveall],[data-approve],[data-reject],[data-fix],[data-newpin],[data-ren],[data-deact],[data-react],[data-chefok],[data-chefdel],[data-devdel],[data-role],[data-unlock],[data-leave]');
   if (!t) return;
   var a = t.getAttribute('data-act'), v;
   if (a) {
@@ -2435,6 +2544,7 @@ app.addEventListener('click', function (ev) {
     else if (a === 'install-guide') installGuide(false);
     else if (a.indexOf('pv-') === 0) planAction(a);
     else if (a === 'leave-req') leaveReqDlg();
+    else if (a === 'wish-req') wishDlg();
     else if (a === 'sick-add') sickDlg();
     else if (a === 'confirm-month') confirmMonth();
     else if (a === 'xlsx') exportXlsx();
@@ -2463,6 +2573,14 @@ app.addEventListener('click', function (ev) {
   if ((v = t.getAttribute('data-tday'))) { if (st.team) { st.team.sel = v; render(); } return; }
   if ((v = t.getAttribute('data-lapprove'))) { decideLeave(v, true); return; }
   if ((v = t.getAttribute('data-lreject'))) { decideLeave(v, false); return; }
+  if ((v = t.getAttribute('data-waccept'))) { decideWish(v, true); return; }
+  if ((v = t.getAttribute('data-wreject'))) { decideWish(v, false); return; }
+  if ((v = t.getAttribute('data-wcancel'))) {
+    confirmDlg('Wunsch zurückziehen?', 'Der Chef sieht den Wunsch dann nicht mehr im Dienstplan.', 'Zurückziehen', function () {
+      rpc('emp_wish_cancel', { p_token: st.emp.token, p_id: v }).then(function (r) { if (!r.ok) { toast(r.error); return; } toast('Zurückgezogen'); loadEmpMonth(); }).catch(handleErr);
+    });
+    return;
+  }
   if ((v = t.getAttribute('data-lcancel'))) {
     confirmDlg('Antrag zurückziehen?', 'Der Chef sieht den Antrag dann nicht mehr.', 'Zurückziehen', function () {
       rpc('emp_leave_cancel', { p_token: st.emp.token, p_id: v }).then(function (r) { if (!r.ok) { toast(r.error); return; } toast('Zurückgezogen'); loadEmpMonth(); }).catch(handleErr);

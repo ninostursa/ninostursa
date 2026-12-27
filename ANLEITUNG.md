@@ -160,6 +160,13 @@ Im Chef-Bereich unter **Dienstplan → Wochenplan**, aufgebaut wie der Papierpla
 - **Drucken** druckt den Plan im Querformat. **Als Bild teilen** macht ein Bild vom Plan, z. B. für WhatsApp. Am iPhone geht Drucken in der App vom Home-Bildschirm nicht (Einschränkung von Apple): Dort öffnet „Drucken“ das Teilen-Menü, darin „Drucken“ wählen.
 - Mitarbeiter sehen oben unter **Dienstplan** ihre Tage der nächsten drei Wochen. Tippen sie einen Tag an, steht darunter, wer an dem Tag mit ihnen im Dienst ist und ab wann (bei mehreren Abteilungen getrennt), dazu wer frei oder auf Urlaub ist. Gezeigt werden die Kollegen aus den eigenen Abteilungen, ohne Abteilung alle im Dienstplan. Krankenstand anderer wird nicht angezeigt.
 
+## Dienstplanwünsche
+
+- Mitarbeiter tippen auf **Dienstplanwunsch**, wenn sie in einem Zeitraum **frei** brauchen, **später anfangen** oder **früher gehen** müssen (oder **Sonstiges** mit Beschreibung). Auf Wunsch nur an bestimmten Wochentagen, z. B. „jeden Dienstag erst ab 16:00“. Das ist kein Urlaub und zieht keine Tage ab.
+- Chefs bekommen eine Push-Nachricht und entscheiden unter **Zu erledigen → Dienstplanwünsche**. Beim **Berücksichtigen** kann die App frei gewünschte Tage gleich auf FREI setzen bzw. den Beginn geplanter Dienste auf die gewünschte Uhrzeit schieben (Urlaub, Guttage, Krankenstand und schon eingetragene Tage bleiben unverändert).
+- Im Wochenplan sind Wünsche mit **★** markiert (mit „?“ noch offen). **Rot umrandet** heißt: der Plan passt nicht zum Wunsch, z. B. Dienst an einem frei gewünschten Tag. Beim Antippen der Zelle steht der Wunsch oben im Dialog.
+- Die Person bekommt die Entscheidung per Push. Wird ein Wunsch nicht mehr gebraucht, tippt sie „Zurückziehen“ bzw. „Nicht mehr nötig“; die Chefs bekommen dann Bescheid.
+
 ## Urlaubsanträge und Urlaubskalender
 
 - Mitarbeiter tippen auf **Urlaub beantragen** und wählen Urlaub oder Zeitausgleich und den Zeitraum. Die App zeigt sofort, wie viele Tage abgezogen werden und was übrig bleibt. Feiertage, laut Plan freie Tage und Tage über dem Wochen-Zyklus zählen nicht. Mehr als übrig ist, lässt sich nicht beantragen.
