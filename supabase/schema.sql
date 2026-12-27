@@ -1951,12 +1951,17 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------- Krankmeldungen
-create or replace function emp_sick_note_add(p_token text, p_day date, p_mime text, p_data text) returns jsonb
+-- p_to: letzter Krankenstandstag laut Krankmeldung (voraussichtlich). Die Tage kommen gleich als KR in Dienstplan
+-- und Stundenliste, passend zum Arbeitszyklus (wie beim Zeitraum im Dienstplan). Tage mit echtem Dienst bleiben unberührt.
+drop function if exists emp_sick_note_add(text, date, text, text);
+create or replace function emp_sick_note_add(p_token text, p_day date, p_mime text, p_data text, p_to date default null) returns jsonb
 language plpgsql volatile security definer set search_path = public, extensions, pg_temp as $$
-declare me uuid := session_employee(p_token); b bytea; nid uuid; n int;
+declare me uuid := session_employee(p_token); b bytea; nid uuid; n int; t date := coalesce(p_to, p_day); fill jsonb;
 begin
   if p_day is null or p_day < vienna_today() - 120 or p_day > vienna_today() + 30 then
     return jsonb_build_object('ok', false, 'error', 'Bitte ein Datum aus den letzten vier Monaten wählen.'); end if;
+  if t < p_day then return jsonb_build_object('ok', false, 'error', 'Der letzte Krankenstandstag liegt vor dem ersten.'); end if;
+  if t - p_day > 41 then return jsonb_build_object('ok', false, 'error', 'Höchstens sechs Wochen auf einmal. Für länger bitte beim Chef melden.'); end if;
   if p_mime not in ('image/jpeg', 'image/png', 'image/webp', 'application/pdf') then
     return jsonb_build_object('ok', false, 'error', 'Bitte ein Foto oder eine PDF-Datei schicken.'); end if;
   begin b := decode(p_data, 'base64'); exception when others then b := null; end;
@@ -1965,9 +1970,11 @@ begin
   if (select count(*) from sick_notes where employee_id = me and created_at > now() - interval '1 day') >= 10 then
     return jsonb_build_object('ok', false, 'error', 'Heute wurden schon 10 Dateien geschickt. Bitte beim Chef melden.'); end if;
   insert into sick_notes(employee_id, day, mime, data) values (me, p_day, p_mime, b) returning id into nid;
-  n := push_to_chefs('Krankmeldung', (select name from employees where id = me) || ' | ' || push_day(p_day), 'krank-' || nid);
+  fill := leave_fill(me, p_day, t, 'ks', (select name from employees where id = me) || ' (Krankmeldung)');
+  n := push_to_chefs('Krankmeldung', (select name from employees where id = me) || ' | ' || push_range(p_day, t) ||
+    case when (fill->>'count')::int > 0 then ' · ' || (fill->>'count') || ' × KR eingetragen' else '' end, 'krank-' || nid);
   if n > 0 then perform push_kick(); end if;
-  return jsonb_build_object('ok', true, 'id', nid);
+  return jsonb_build_object('ok', true, 'id', nid, 'count', (fill->>'count')::int, 'free', (fill->>'free')::int);
 end $$;
 
 create or replace function emp_sick_note_delete(p_token text, p_id uuid) returns jsonb
@@ -2040,7 +2047,7 @@ grant execute on function
   emp_cancel_request(text, uuid),
   push_public_key(), push_unsubscribe(text), emp_push_subscribe(text, text, text, text), emp_push_test(text),
   emp_leave_preview(text, text, date, date), emp_leave_request(text, text, date, date, text), emp_leave_cancel(text, uuid),
-  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text), emp_sick_note_delete(text, uuid),
+  emp_confirm_month(text, int, int), emp_sick_note_add(text, date, text, text, date), emp_sick_note_delete(text, uuid),
   emp_team_plan(text), emp_wish_add(text, text, date, date, time, time, int[], text), emp_wish_cancel(text, uuid)
 to anon, authenticated;
 grant execute on function

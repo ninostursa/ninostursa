@@ -593,7 +593,7 @@ var HELP = {
   e_plan: ['url', 'Dienstplan', 'Oben deine Tage der nächsten drei Wochen laut Dienstplan. Einen Tag antippen: darunter steht, wer an dem Tag mit dir im Dienst ist und ab wann, bei mehreren Abteilungen getrennt. Heute und gestern auch, wer schon eingetragen hat. Bei einem geplanten Dienst ist der Beginn beim Eintragen schon ausgefüllt, du wählst nur noch das Ende. Frei, Urlaub und Guttage aus dem Plan stehen automatisch in deiner Liste.'],
   e_wish: ['url', 'Dienstplanwunsch', 'Wenn du in einem Zeitraum frei brauchst, später anfangen oder früher gehen musst: Zeitraum wählen, bei Bedarf nur bestimmte Wochentage (z. B. jeden Dienstag) und eine Notiz. Der Chef sieht den Wunsch im Dienstplan und gibt dir Bescheid, ob er ihn berücksichtigt. Das ist kein Urlaub: dafür „Urlaub beantragen“. Brauchst du den Wunsch nicht mehr, tippe „Zurückziehen“ bzw. „Nicht mehr nötig“.'],
   e_leave: ['url', 'Urlaub beantragen', 'Ersten und letzten Tag wählen. Die App zeigt, wie viele Tage zählen und was danach übrig bleibt. Feiertage, laut Dienstplan freie Tage und Tage über deinem Wochen-Zyklus zählen nicht. Der Chef bekommt den Antrag. Genehmigt er ihn, steht der Urlaub in deiner Liste. Offene Anträge kannst du zurückziehen.'],
-  sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Am besten den ersten Krankenstandstag wählen. Den Krankenstand selbst trägst du wie gewohnt bei den Tagen ein. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen. Das Foto wird nach 12 Monaten automatisch gelöscht.'],
+  sick: ['url', 'Krankmeldung', 'Foto der Krankmeldung (oder PDF) direkt an den Chef schicken. Ersten Krankenstandstag und das voraussichtliche Ende laut Krankmeldung wählen: die Tage kommen gleich als KR in deinen Dienstplan und deine Stundenliste (pro Woche so viele wie laut deinem Arbeitszyklus, der Rest FREI; Feiertage, freie Tage und schon gearbeitete Tage bleiben). Wirst du früher gesund oder dauert es länger, gib dem Chef Bescheid. Solange der Chef sie nicht angesehen hat, kannst du sie wieder löschen. Das Foto wird nach 12 Monaten automatisch gelöscht.'],
   confirm: ['url', 'Monat bestätigen', 'Wenn ein Monat vorbei ist, kontrollierst du deine Liste und bestätigst sie mit einem Tipp. Das ist deine Bestätigung der Arbeitszeitaufzeichnung. Ändert sich danach noch etwas, bittet dich die App, nochmal zu bestätigen. Am 2. und 6. des Monats kommt eine Erinnerung.'],
   gearbeitet: ['abr', 'Gearbeitet', 'Anzahl der Tage mit Dienst und die Summe der Dienststunden in diesem Monat. Dienste ohne Ende sind noch nicht dabei.'],
   feiertage: ['abr', 'An Feiertagen gearbeitet', 'Nur gesetzliche Feiertage, an denen ein Dienst eingetragen ist, mit deren Stunden. Feiertage sind in der Liste gelb.'],
@@ -1031,7 +1031,9 @@ function sickDlg(day) {
   var mine = (d.sick_notes || []).slice().reverse();
   openDlg('<form id="skform" class="stack" novalidate><h2>Krankmeldung schicken</h2>' +
     '<p class="small muted">Foto der Krankmeldung (oder PDF). Sie geht direkt an den Chef. Bitte so fotografieren, dass alles gut lesbar ist.</p>' +
-    '<label class="lbl">Für welchen Tag (erster Krankenstandstag)' + infoI('sick') + '<input type="date" id="sk-day" value="' + esc(day || td) + '" max="' + addDays(td, 30) + '"></label>' +
+    '<div class="two fields"><label class="lbl">Erster Krankenstandstag' + infoI('sick') + '<input type="date" id="sk-day" value="' + esc(day || td) + '" max="' + addDays(td, 30) + '"></label>' +
+    '<label class="lbl">Krank bis (voraussichtlich)<input type="date" id="sk-to" value="' + esc(day || td) + '" min="' + esc(day || td) + '"></label></div>' +
+    '<p class="small muted" id="sk-info">Die Tage werden gleich als KR in deinen Dienstplan und deine Stundenliste eingetragen.</p>' +
     '<label class="btn filebtn"><input type="file" id="sk-file" accept="image/*,application/pdf" hidden>Foto aufnehmen oder auswählen</label>' +
     '<div id="sk-prev" class="skprev"></div><p class="err" id="sk-err"></p>' +
     '<div class="row"><button type="button" class="btn grow" data-d="no">Abbrechen</button><button class="btn primary grow" id="sk-ok" disabled>Senden</button></div>' +
@@ -1040,6 +1042,15 @@ function sickDlg(day) {
         (s.seen ? '' : '<button type="button" class="btn sm danger" data-skdel="' + s.id + '">Löschen</button>') + '</div>';
     }).join('') + '</div>' : '') + '</form>');
   var inp = document.getElementById('sk-file'), pv = document.getElementById('sk-prev'), err = document.getElementById('sk-err'), ok = document.getElementById('sk-ok');
+  var skd = document.getElementById('sk-day'), skt = document.getElementById('sk-to');
+  function skUpd() {
+    if (skd.value && (!skt.value || skt.value < skd.value)) skt.value = skd.value;
+    skt.min = skd.value; skt.max = skd.value ? addDays(skd.value, 41) : '';
+    var n = skd.value && skt.value ? Math.round((dateObj(skt.value) - dateObj(skd.value)) / 864e5) + 1 : 1;
+    document.getElementById('sk-info').textContent = (n > 1 ? n + ' Kalendertage werden' : 'Der Tag wird') + ' gleich als KR in deinen Dienstplan und deine Stundenliste eingetragen' +
+      (n > 1 ? ' (pro Woche so viele Tage wie laut deinem Arbeitszyklus, der Rest wird FREI; Feiertage und laut Plan freie Tage bleiben).' : '.') + ' Tage, an denen du schon gearbeitet hast, bleiben unverändert.';
+  }
+  skd.addEventListener('input', skUpd); skt.addEventListener('input', skUpd); skd.addEventListener('change', skUpd); skt.addEventListener('change', skUpd); skUpd();
   inp.onchange = function () {
     err.textContent = ''; ok.disabled = true; picked = null; pv.innerHTML = '<p class="small muted">Wird vorbereitet …</p>';
     prepSickFile(inp.files[0]).then(function (r) {
@@ -1061,9 +1072,9 @@ function sickDlg(day) {
   document.getElementById('skform').onsubmit = function (ev) {
     ev.preventDefault(); if (!picked) { err.textContent = 'Bitte zuerst ein Foto wählen.'; return; }
     ok.disabled = true; ok.textContent = 'Wird gesendet …';
-    rpc('emp_sick_note_add', { p_token: st.emp.token, p_day: document.getElementById('sk-day').value, p_mime: picked.mime, p_data: picked.b64 }).then(function (r) {
+    rpc('emp_sick_note_add', { p_token: st.emp.token, p_day: skd.value, p_mime: picked.mime, p_data: picked.b64, p_to: skt.value || skd.value }).then(function (r) {
       if (!r.ok) { ok.disabled = false; ok.textContent = 'Senden'; err.textContent = r.error; return; }
-      closeDlg(); toast('Krankmeldung an den Chef gesendet'); loadEmpMonth();
+      closeDlg(); toast('Krankmeldung an den Chef gesendet' + (r.count ? ', ' + r.count + ' × KR eingetragen' : '') + (r.free ? ', ' + r.free + ' × FREI' : '')); loadEmpMonth();
     }).catch(function (x) { ok.disabled = false; ok.textContent = 'Senden'; if (x.message === 'not_logged_in') { closeDlg(); handleErr(x); } else err.textContent = x.message; });
   };
 }
