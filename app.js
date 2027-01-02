@@ -1763,7 +1763,18 @@ function showCreds(name, user) {
 function chefPeople(d) {
   var q = st.q.toLowerCase();
   var list = d.employees.filter(function (e) { return !q || e.name.toLowerCase().indexOf(q) >= 0 || e.username.indexOf(q) >= 0; });
-  return '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
+  return '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
+    '<div class="list">' + (list.length ? list.map(function (e) {
+      var noC = !e.days_per_week || !e.hours_per_week;
+      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h' +
+          (e.alt_months && e.alt_months.length ? ' (' + monthsText(e.alt_months) + ': ' + e.alt_days + ' Tage / ' + fmtNum(e.alt_hours) + ' h)' : ''))) +
+        (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span><span class="acts">' +
+        (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
+        '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub, ZA &amp; Überstunden</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
+        (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</span></div>';
+    }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
+    '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>' +
+    '<section class="panel"><h2>Neuen Mitarbeiter anlegen</h2><form id="addemp" class="stack" novalidate>' +
     '<div class="two fields"><label class="lbl">Vor- und Nachname' + infoI('name') + '<input type="text" id="add-name" maxlength="60" autocomplete="off"></label>' +
     '<label class="lbl">Benutzername (wird vorgeschlagen)' + infoI('username_new') + '<input type="text" id="add-user" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label></div>' +
     '<label class="lbl">Sozialversicherungsnummer (= PIN)' + infoI('svnr') + '<input type="text" id="add-svnr" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="z. B. 1237 010180"></label>' +
@@ -1776,18 +1787,7 @@ function chefPeople(d) {
     '<label class="lbl">Guttage' + infoI('za_start') + '<input type="number" id="add-za" step="0.5" value="0" inputmode="decimal"></label></div>' +
     '<label class="lbl">Plus-Stunden' + infoI('ot_start') + '<input type="number" id="add-ot" step="0.25" value="0" inputmode="decimal" placeholder="z. B. 12,5 oder -4"></label>' +
     '<p class="small muted">Resturlaub nur ausfüllen, wenn die Person schon länger da ist: Dann rechnet die App ab heute mit diesem Wert weiter. Bleibt das Feld leer, rechnet sie ab dem Eintrittsdatum.</p>' +
-    '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>' +
-    '<section class="panel"><div class="row between"><h2>Alle Mitarbeiter (' + d.employees.length + ')</h2><input type="search" id="search" class="grow" style="max-width:260px" placeholder="Suchen" aria-label="Mitarbeiter suchen" value="' + esc(st.q) + '"></div>' +
-    '<div class="list">' + (list.length ? list.map(function (e) {
-      var noC = !e.days_per_week || !e.hours_per_week;
-      return '<div class="' + (e.active ? '' : 'inactive') + '"><span class="name"><b>' + esc(e.name) + '</b><small>' + esc(e.username) + ' · ' + (noC ? '<span class="err">kein Arbeitszyklus</span>' : esc(e.days_per_week + ' Tage / ' + fmtNum(e.hours_per_week) + ' h' +
-          (e.alt_months && e.alt_months.length ? ' (' + monthsText(e.alt_months) + ': ' + e.alt_days + ' Tage / ' + fmtNum(e.alt_hours) + ' h)' : ''))) +
-        (e.leave ? ' · Urlaub ' + esc(fmtDays(e.leave.u_left)) + ' · ZA ' + esc(fmtDays(e.leave.za_left)) : '') + (e.active ? '' : ' · inaktiv') + (e.locked ? ' · gesperrt' : '') + '</small></span><span class="acts">' +
-        (e.locked ? '<button class="btn sm primary" data-unlock="' + e.id + '">Sperre aufheben</button>' : '') +
-        '<button class="btn sm' + (noC ? ' primary' : '') + '" data-ren="' + e.id + '">Bearbeiten</button><button class="btn sm" data-leave="' + e.id + '">Urlaub, ZA &amp; Überstunden</button><button class="btn sm" data-newpin="' + e.id + '">SV-Nummer ändern</button>' +
-        (e.active ? '<button class="btn sm danger" data-deact="' + e.id + '">Deaktivieren</button>' : '<button class="btn sm" data-react="' + e.id + '">Aktivieren</button>') + '</span></div>';
-    }).join('') : '<p class="muted">Keine Mitarbeiter gefunden.</p>') + '</div>' +
-    '<p class="muted small">Ausgeschiedene Mitarbeiter deaktivieren statt löschen: Sie können sich dann nicht mehr anmelden, ihre Stunden bleiben aber für die Aufbewahrungspflicht erhalten.</p></section>';
+    '<p class="err" id="add-err"></p><div class="row end"><button class="btn primary">Mitarbeiter anlegen</button></div></form></section>';
 }
 
 function chefSettings(d) {
